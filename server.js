@@ -161,6 +161,18 @@ function leave(c) {
   if (!room.size) rooms.delete(c.room);
   c.room = null;
 }
+function resume(c, r) {
+  if (!r || !/^[a-f0-9]{12}$/.test(r.room || "") || !/^[a-f0-9]{8}$/.test(r.id || "")) return false;
+  leave(c);
+  const room = rooms.get(r.room) || new Set();
+  for (const o of room) if (o.id === r.id && o !== c) { room.delete(o); try { o.ws.terminate(); } catch {} }
+  if (room.size >= settings.roomSize) return false;
+  rooms.set(r.room, room);
+  c.id = r.id; c.room = r.room; room.add(c);
+  send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
+  for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
+  return true;
+}
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
   const had = c.room;
@@ -174,7 +186,7 @@ function join(c, avoid) {
   if (!rooms.has(id)) rooms.set(id, new Set());
   const room = rooms.get(id);
   room.add(c); c.room = id;
-  send(c, { t: "joined", you: c.id, members: members(room), size: settings.roomSize });
+  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize });
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
 }
 
@@ -313,7 +325,7 @@ wss.on("connection", ws => {
   ws.on("message", raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const okLang = l => LANGS[l] && settings.languages.includes(l);
-    if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; join(c, m.skip ? c.room : null); }
+    if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) join(c, m.skip ? c.room : null); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
     else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
@@ -326,7 +338,11 @@ let onlineTimer = null;
 function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; for (const c of clients) send(c, { t: "online", n: clients.size }); }, 1000); }
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 setInterval(libreLangs, 5 * 60000); libreLangs();
-const flush = () => { try { writeJSON("stats.json", stats); } catch {} process.exit(0); };
+const flush = () => {
+  try { writeJSON("stats.json", stats); } catch {}
+  for (const c of clients) { send(c, { t: "restarting" }); }
+  setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
+};
 process.on("SIGINT", flush); process.on("SIGTERM", flush);
 
 server.listen(PORT, "127.0.0.1", () => console.log(`Babel on :${PORT}  translation: ${settings.translator}  admin: ${auth?.hash || process.env.ADMIN_PASSWORD ? "on" : "OFF (set ADMIN_PASSWORD)"}`));

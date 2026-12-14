@@ -104,6 +104,7 @@ textarea{min-height:70px;resize:vertical}
     <section class="panel"><h3>الموجودين الآن</h3><p class="muted">اللغات داخل الغرف حالياً</p><div class="rows" id="nowl"></div></section>
   </div>
   <p class="muted" id="upd" style="margin-top:14px"></p>
+  <p class="muted" id="safe"></p>
 </main>
 
 <style>
@@ -242,6 +243,7 @@ async function loadStats(){
   add("LibreTranslate",s.translator.libre.ok?"شغّال - "+s.translator.libre.langs.length+" لغة":"غير متاح",s.translator.libre.ok);
   add("آخر خطأ",s.translator.lastError?new Date(s.translator.lastError.at).toLocaleTimeString("ar-SA-u-nu-latn")+" - "+s.translator.lastError.msg:"ما فيه");
   add("مدة التشغيل",Math.floor(s.uptime/3600)+" ساعة "+Math.floor(s.uptime%3600/60)+" دقيقة");
+  $("#safe").textContent=n.inRooms?"قبل التحديث: فيه "+num(n.inRooms)+" داخل محادثات. التحديث يرجّعهم لنفس الغرف تلقائياً خلال ثواني.":"ما فيه أحد في محادثة الحين، وقت مناسب للتحديث.";
   $("#upd").textContent="آخر تحديث "+new Date().toLocaleTimeString("ar-SA-u-nu-latn")+" · يتحدث تلقائياً كل 10 ثواني";
 }
 
