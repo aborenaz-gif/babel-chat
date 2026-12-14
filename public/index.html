@@ -17,6 +17,7 @@
 [hidden]{display:none!important}
 html,body{height:100%;overscroll-behavior:none}
 body.inchat{overflow:hidden;position:fixed;inset:0;width:100%}
+body.inchat .app{height:var(--vh,100dvh);min-height:0}
 body.kb header,body.kb .notice,body.kb footer,body.kb .typing:empty{display:none!important}
 body.kb #chat{margin:6px 0;border-radius:16px}
 body.kb .ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:8px 12px;font-size:13px;white-space:nowrap}
@@ -34,7 +35,7 @@ button{cursor:pointer}
 </head>
 <body>
 <style>
-.app{max-width:760px;margin:0 auto;height:var(--vh,100dvh);display:flex;flex-direction:column;padding:0 16px}
+.app{max-width:760px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:0 16px}
 header{display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;background:none;border:0;padding:0}
 .brand img{width:32px;height:32px}
@@ -60,7 +61,7 @@ header{display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 <p class="notice" id="notice" hidden></p>
 
 <style>
-#land{flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:28px 0 0}
+#land{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:28px 0 0}
 .live{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;background:#3b2f26;color:#fdf6e9;border-radius:999px;padding:7px 14px}
 .live i{width:8px;height:8px;border-radius:50%;background:#3ee07f;animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}
