@@ -174,6 +174,8 @@ const COLS=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c
 const $=s=>document.querySelector(s);
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const fl=(c,cc)=>{const i=document.createElement("img");i.className="fl";i.alt="";const lf="/flags/"+LG[c].cc+".svg";i.src=cc&&/^[a-z]{2}$/.test(cc)?"/flags/"+cc+".svg":lf;i.onerror=()=>{i.onerror=null;i.src=lf};return i};
+const cName=cc=>{if(!cc)return "";try{return new Intl.DisplayNames([uiLang],{type:"region"}).of(cc.toUpperCase())}catch(e){return cc.toUpperCase()}};
+const tag=(lang,cc)=>{const n=cName(cc);return [fl(lang,cc)," "+(n?n+" · ":"")+LG[lang].nat]};
 const ccOf=id=>{const m=mem.find(x=>x.id===id);return m&&m.cc};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 function tzLang(){let z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
@@ -248,14 +250,14 @@ function render(){
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
   ppl.append(h("b",null,others.length?(others.length===1&&x.plus1?x.plus1:x.plus.replace("{n}",others.length)):x.wait));
-  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc)," "+LG[m.lang].nat);ppl.append(s)});
+  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];s.append(d,...tag(m.lang,m.cc));ppl.append(s)});
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   feed.forEach(m=>{
-    if(m.k==="s"){const s=h("div","sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",fl(m.lang,m.cc)," "+LG[m.lang].nat)}f.append(s);return}
+    if(m.k==="s"){const s=h("div","sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));row.style.setProperty("--col",col);
     const hd=h("div","who");if(!mine){const d=h("i");d.style.background=col;hd.append(d)}
-    hd.append((mine?x.you:x.str+" "+(seat(m.from)+1))+" · ",fl(m.lang,m.cc||ccOf(m.from))," "+LG[m.lang].nat);
+    hd.append((mine?x.you:x.str+" "+(seat(m.from)+1))+" · ",...tag(m.lang,m.cc||ccOf(m.from)));
     const b=h("div","bub");const o=h("p",null,m.text);o.dir="auto";b.append(o);
     const st=tr.get(m.id);
     if(!mine&&st){const p=h("p","tr"+(st.s==="busy"?" busy":""));
