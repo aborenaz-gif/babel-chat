@@ -19,7 +19,7 @@
 html,body{height:100%;overscroll-behavior:none}
 html.inchat,html.inchat body{overflow:hidden;height:100%;overscroll-behavior:none}
 body.inchat .app{height:var(--vh,100dvh);min-height:0;transform:translateY(var(--vt,0px))}
-body.kb header,body.kb .notice,body.kb footer,body.kb .typing:empty{display:none!important}
+body.kb header,body.kb .notice,body.kb footer{display:none!important}
 body.kb #chat{margin:6px 0;border-radius:16px}
 body.kb .ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:8px 12px;font-size:13px;white-space:nowrap}
 body.kb .ppl>*{flex:none}
@@ -142,8 +142,8 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
 .orig .ic{flex:none;width:13px;height:13px;margin-top:2px}.orig .ic svg{width:13px;height:13px;display:block}
 .orig.busy{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.45}}
-.typing{font-size:12px;color:var(--mut);padding:0 16px 6px;min-height:18px;display:flex;align-items:center;gap:6px}
-.tflags{display:inline-flex;gap:4px}.tflags .fl{width:20px;height:15px;border-radius:3px}
+.typing{font-size:12px;line-height:1;color:var(--mut);padding:0 16px;height:24px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:6px;overflow:hidden}
+.tflags{display:inline-flex;gap:4px}.tflags .fl{width:18px;height:13px;border-radius:3px}
 .bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
 #skip{background:transparent;border:1px solid var(--line)}
@@ -204,7 +204,7 @@ const tag=(lang,cc)=>{const n=cName(cc);return [fl(lang,cc)," "+(n?n+" · ":"")+
 const ccOf=id=>{const m=mem.find(x=>x.id===id);return m&&m.cc};
 const typers=new Map();
 function whoName(id,lang,cc){const base=cName(cc)||(LG[lang]?LG[lang].nat:"");const same=mem.filter(m=>m.id!==me&&(m.cc||"")===(cc||"")&&(cc||m.lang===lang));if(same.length<2)return base;const i=same.findIndex(m=>m.id===id);return i<0?base:base+" "+(i+1)}
-function drawTyping(){const el=$("#typing");el.textContent="";const ids=[...typers.keys()].filter(id=>mem.some(m=>m.id===id));if(!ids.length)return;
+function drawTyping(){const el=$("#typing");const f=$("#feed");const end=f.scrollHeight-f.scrollTop-f.clientHeight<80;requestAnimationFrame(()=>{if(end)f.scrollTop=f.scrollHeight});el.textContent="";const ids=[...typers.keys()].filter(id=>mem.some(m=>m.id===id));if(!ids.length)return;
   const w=document.createElement("span");w.className="tflags";ids.forEach(id=>{const m=mem.find(x=>x.id===id);if(LG[m.lang])w.append(fl(m.lang,m.cc))});
   el.append(w," "+(ids.length>1?T[uiLang].typing2:T[uiLang].typing))}
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
