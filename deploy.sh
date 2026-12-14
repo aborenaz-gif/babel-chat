@@ -52,6 +52,9 @@ if [ ! -f .env ]; then
   printf "PORT=%s\nTRANSLATOR=libre\nLIBRE_URL=http://127.0.0.1:5000\nANTHROPIC_API_KEY=%s\nTRANSLATE_MODEL=claude-haiku-5-5\n" "$PORT" "${API_KEY:-}" > .env
   chmod 600 .env
 fi
+grep -q '^ADMIN_PASSWORD=' .env || echo "ADMIN_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 16)" >> .env
+grep -q '^SESSION_SECRET=' .env || echo "SESSION_SECRET=$(head -c 32 /dev/urandom | base64 | tr -dc A-Za-z0-9)" >> .env
+mkdir -p data
 [ -n "${API_KEY:-}" ] && sed -i "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${API_KEY}|" .env
 
 echo "==> pm2"
