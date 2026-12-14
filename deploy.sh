@@ -64,13 +64,10 @@ pm2 save
 pm2 startup systemd -u root --hp /root >/dev/null || true
 
 echo "==> Nginx"
-LISTEN=8080; NAME=_
-if [ -n "${DOMAIN:-}" ]; then LISTEN=80; NAME="$DOMAIN"; fi
-cat > /etc/nginx/sites-available/babel <<NGX
-map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
+block() { cat <<NGX
 server {
-  listen $LISTEN;
-  server_name $NAME;
+  listen $1;
+  server_name $2;
   location / {
     proxy_pass http://127.0.0.1:$PORT;
     proxy_http_version 1.1;
@@ -82,15 +79,26 @@ server {
   }
 }
 NGX
+}
+# keep certbot's edits to the domain block if SSL already issued
+if [ -n "${DOMAIN:-}" ] && [ -f /etc/nginx/sites-available/babel ] && grep -q "ssl_certificate" /etc/nginx/sites-available/babel && grep -q "$DOMAIN" /etc/nginx/sites-available/babel; then
+  echo "   keeping existing SSL config for $DOMAIN"
+else
+  { echo 'map $http_upgrade $connection_upgrade { default upgrade; '"''"' close; }'
+    block 8080 _
+    if [ -n "${DOMAIN:-}" ]; then block 80 "$DOMAIN www.$DOMAIN"; fi
+  } > /etc/nginx/sites-available/babel
+fi
 ln -sf /etc/nginx/sites-available/babel /etc/nginx/sites-enabled/babel
 nginx -t && systemctl reload nginx
-command -v ufw >/dev/null && ufw status | grep -q active && { ufw allow "$LISTEN"/tcp; ufw allow 443/tcp; } || true
+command -v ufw >/dev/null && ufw status | grep -q active && { ufw allow 8080/tcp; ufw allow 80/tcp; ufw allow 443/tcp; } || true
 
 if [ -n "${DOMAIN:-}" ]; then
   echo "==> SSL for $DOMAIN"
   command -v certbot >/dev/null || apt-get install -y certbot python3-certbot-nginx
   if [ -n "${EMAIL:-}" ]; then MAILARG=(-m "$EMAIL"); else MAILARG=(--register-unsafely-without-email); fi
-  certbot --nginx -d "$DOMAIN" --non-interactive --keep-until-expiring --agree-tos "${MAILARG[@]}" --redirect
+  certbot --nginx -d "$DOMAIN" -d "www.$DOMAIN" --non-interactive --keep-until-expiring --expand --agree-tos "${MAILARG[@]}" --redirect \
+    || echo "!! SSL not issued yet (DNS may still be propagating). Re-run the deploy in a few minutes."
   echo "Done: https://$DOMAIN"
 else
   echo "Done: http://$(curl -s ifconfig.me):8080"
