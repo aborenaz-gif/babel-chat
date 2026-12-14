@@ -120,7 +120,7 @@ const engines = {
       method: "POST",
       headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
-        model: settings.claudeModel, max_tokens: 400, temperature: 0,
+        model: settings.claudeModel, max_tokens: 400,
         system: [
           "You are a precise translator for an anonymous chat between strangers.",
           "Translate the message faithfully: same meaning, same length, same register. Do not add, drop, explain or embellish anything.",
@@ -214,7 +214,7 @@ async function onMessage(c, text) {
       out = await translate(text, c.lang, lang);
       const d = today(); d.latSum += Date.now() - t0; d.latN++; bump("tr");
       const pk = c.lang + ">" + lang; d.pairs[pk] = (d.pairs[pk] || 0) + 1;
-    } catch (e) { err = true; bump("trFail"); lastError = { at: Date.now(), engine: settings.translator, msg: String(e.message).slice(0, 120) }; }
+    } catch (e) { err = true; bump("trFail"); console.error("translate", settings.translator, String(e.message).slice(0, 200)); lastError = { at: Date.now(), engine: settings.translator, msg: String(e.message).slice(0, 120) }; }
     const r2 = rooms.get(c.room) || room;
     for (const o of r2) if (o.lang === lang && o !== c) send(o, err ? { t: "tr", id: m.id, fail: true } : { t: "tr", id: m.id, text: out });
   }));
