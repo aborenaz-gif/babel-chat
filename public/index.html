@@ -16,7 +16,7 @@
 *{box-sizing:border-box;min-width:0;scrollbar-width:none}*::-webkit-scrollbar{display:none}
 [hidden]{display:none!important}
 html,body{height:100%;overscroll-behavior:none}
-body.inchat{overflow:hidden;position:fixed;inset:0;width:100%}
+html.inchat,html.inchat body{overflow:hidden;height:100%;overscroll-behavior:none}
 body.inchat .app{height:var(--vh,100dvh);min-height:0}
 body.kb header,body.kb .notice,body.kb footer,body.kb .typing:empty{display:none!important}
 body.kb #chat{margin:6px 0;border-radius:16px}
@@ -228,7 +228,7 @@ const openPick=()=>{try{dlg.showModal()}catch(e){dlg.setAttribute("open","")}};
 $("#langBtn").onclick=openPick;$("#writes").onclick=openPick;$("#dlgX").onclick=()=>dlg.close();
 $("#uiBtn").onclick=()=>{uiLang=uiLang==="ar"?"en":"ar";store.set("sa.ui",uiLang);applyUI()};
 $("#themeBtn").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;store.set("sa.theme",n)};
-$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
+$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;document.documentElement.classList.remove("inchat");document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
 
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
@@ -285,7 +285,7 @@ function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh"
 if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
 $("#inp").addEventListener("focus",()=>setTimeout(fitVV,60));
 const touch=matchMedia("(pointer:coarse)").matches;
-$("#start").onclick=()=>{if(!cfg.open)return;inRoom=true;document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});if(!touch)$("#inp").focus();fitVV()};
+$("#start").onclick=()=>{if(!cfg.open)return;window.scrollTo(0,0);inRoom=true;document.documentElement.classList.add("inchat");document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});if(!touch)$("#inp").focus();fitVV()};
 $("#skip").onclick=()=>{mem=[];feed=[];render();out({t:"join",lang,skip:true})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
 $("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen)})};
