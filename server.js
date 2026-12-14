@@ -36,6 +36,7 @@ const DEFAULTS = {
   languages: Object.keys(LANGS),
   notice: "",           // banner shown on the landing page
   open: true,           // false = maintenance, new joins refused
+  noRematch: true,      // keep people apart from those they were with in the last 10 minutes
 };
 let settings = { ...DEFAULTS, ...readJSON("settings.json", {}) };
 const saveSettings = () => writeJSON("settings.json", settings);
@@ -208,7 +209,7 @@ function join(c, avoid) {
   const met = recent(c, now);
   for (const [id, room] of rooms) {
     if (id === avoid || room.size >= settings.roomSize) continue;
-    if ([...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue; // don't put people back with someone they just left
+    if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue; // don't put people back with someone they just left
     if (!best || room.size > rooms.get(best).size) best = id;
   }
   const id = best || crypto.randomBytes(6).toString("hex");
@@ -298,6 +299,7 @@ async function admin(req, res, p) {
     if (Array.isArray(b.languages)) { const l = b.languages.filter(x => LANGS[x]); if (l.length >= 2) n.languages = l; }
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
+    if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
     if (n.libreUrl) libreCodes = null;
     settings = { ...settings, ...n }; saveSettings(); cache.clear();
     for (const c of clients) send(c, { t: "config", ...clientConfig() });
