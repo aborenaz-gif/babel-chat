@@ -38,6 +38,7 @@ const DEFAULTS = {
   notice: "",           // banner shown on the landing page
   open: true,           // false = maintenance, new joins refused
   noRematch: true,
+  diverseRooms: true,   // prefer rooms with no one from the same country; fall back to mixed rooms
   moderation: true,
   aiModeration: true,   // Claude checks each message for sexual, abusive or harassing content (needs a Claude key)     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
@@ -213,12 +214,14 @@ function join(c, avoid) {
   bump(had ? "skips" : "joins");
   if (had) stats.total.joins += 0;
   const d = today(); d.langs[c.lang] = (d.langs[c.lang] || 0) + 1; if (c.cc) { d.countries ||= {}; d.countries[c.cc] = (d.countries[c.cc] || 0) + 1; }
-  let best = null;
+  let best = null, bestSame = 0;
   const met = recent(c, now);
   for (const [id, room] of rooms) {
     if (id === avoid || room.size >= settings.roomSize) continue;
     if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue; // don't put people back with someone they just left
-    if (!best || room.size > rooms.get(best).size) best = id;
+    // diverse: fewest people from my country first, then the fullest room
+    const same = settings.diverseRooms !== false && c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
+    if (!best || same < bestSame || (same === bestSame && room.size > rooms.get(best).size)) { best = id; bestSame = same; }
   }
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) rooms.set(id, new Set());
@@ -382,6 +385,7 @@ async function admin(req, res, p) {
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
+    if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
     if (typeof b.moderation === "boolean") n.moderation = b.moderation;
     if (typeof b.aiModeration === "boolean") n.aiModeration = b.aiModeration;
     if (n.libreUrl) libreCodes = null;
