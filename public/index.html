@@ -119,30 +119,37 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
 
 <style>
 #chat{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:20px;margin-bottom:14px;overflow:hidden}
-.ppl{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px;color:var(--mut)}
-.ppl b{color:var(--ink);font-weight:700}
-.ppl span{display:inline-flex;gap:6px;align-items:center}
-#feed{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
-.sys{align-self:center;font-size:13px;color:var(--mut);text-align:center;max-width:40ch}
+.ppl{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut);white-space:nowrap}
+.ppl::-webkit-scrollbar{display:none}
+.ppl b{color:var(--mut);font-weight:500;font-size:12px;flex:none}
+.pp{display:inline-flex;gap:6px;align-items:center;flex:none;padding:4px 10px 4px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:12.5px}
+.pp i{width:7px;height:7px;border-radius:50%;flex:none}
+.pp .fl,.who .fl{width:16px;height:11px}
+#feed{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.sys{align-self:center;text-align:center;font-size:12px;color:var(--mut)}
 .msg{max-width:84%;display:flex;flex-direction:column;gap:4px;align-self:flex-start}
 .msg.me{align-self:flex-end;align-items:flex-end}
-.who{font-size:12px;color:var(--mut);display:flex;gap:6px;align-items:center}
-.who i{width:8px;height:8px;border-radius:50%}
-.bub{background:var(--bg);border:1px solid var(--line);border-radius:18px;border-start-start-radius:6px;padding:10px 14px;border-inline-start:3px solid var(--col)}
+.who{font-size:11.5px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.who i{width:7px;height:7px;border-radius:50%}
+.bub{background:var(--bg);border:1px solid var(--line);border-radius:18px;border-start-start-radius:6px;padding:10px 14px}
 .me .bub{background:var(--pri);color:#3b2f26;border:0;border-radius:18px;border-start-end-radius:6px}
 .bub p{margin:0;overflow-wrap:anywhere}
-.tr{margin-top:8px!important;padding-top:8px;border-top:1px dashed var(--line);font-weight:600}
-.tr small{display:block;font-size:11px;font-weight:600;color:var(--mut);margin-bottom:2px}
-.tr.busy{color:var(--mut);font-weight:400;animation:pulse 1.2s infinite}
+.bub .main{font-size:16px;line-height:1.5;font-weight:500}
+.me .bub .main{font-weight:400}
+.orig{margin-top:6px!important;display:flex;gap:6px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:var(--mut)}
+.orig .ic{flex:none;width:13px;height:13px;margin-top:2px}.orig .ic svg{width:13px;height:13px;display:block}
+.orig.busy{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.45}}
 .typing{font-size:12px;color:var(--mut);padding:0 16px 6px;min-height:18px;display:flex;align-items:center;gap:6px}
 .tflags{display:inline-flex;gap:4px}.tflags .fl{width:20px;height:15px;border-radius:3px}
 .bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
-.bar button{min-height:48px;padding:0 18px;border-radius:12px;font-weight:700}
+.bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
 #skip{background:transparent;border:1px solid var(--line)}
-#send{background:var(--pri);border:2px solid #3b2f26;color:#3b2f26;box-shadow:0 3px 0 #3b2f26}
-#send:active{transform:translateY(2px);box-shadow:0 1px 0 #3b2f26}
-#inp{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px}
+#send{width:46px;padding:0;background:var(--ink);color:var(--bg);border:0;display:flex;align-items:center;justify-content:center}
+#send svg{width:20px;height:20px}
+[dir=rtl] #send svg{transform:scaleX(-1)}
+#send:active{transform:scale(.94)}
+#inp{min-height:46px;border-radius:999px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px}
 #inp:focus{border-color:var(--pri2);outline:0}
 </style>
 <section id="chat" hidden>
@@ -152,7 +159,7 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
   <form class="bar" id="bar">
     <button type="button" id="skip">Skip</button>
     <input id="inp" maxlength="280" autocomplete="off" dir="auto" placeholder="Say something…">
-    <button id="send">Send</button>
+    <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </form>
 </section>
 
@@ -174,8 +181,8 @@ dialog h2{margin:0 0 14px;font-size:18px}
 {
 const ALL=[["ar","العربية","sa"],["en","English","us"],["es","Español","mx"],["fr","Français","fr"],["tr","Türkçe","tr"],["ur","اردو","pk"],["hi","हिन्दी","in"],["id","Indonesia","id"],["pt","Português","br"],["de","Deutsch","de"],["ru","Русский","ru"],["zh","中文","cn"],["ja","日本語","jp"],["ko","한국어","kr"]];
 const LG=Object.fromEntries(ALL.map(x=>[x[0],{nat:x[1],cc:x[2]}]));
-const T={en:{live:"Live translation · {n} languages",rot:"They write {a}. You read {b}.",theirs:"THEIR SCREEN",yours:"YOUR SCREEN",arrow:"Translated live",tag:"Chat with strangers worldwide, translated live.",sub:"Anonymous. No sign-up.",start:"Start Chatting",writes:"I write in",legal:"18+ only. By tapping Start Chatting you confirm you are 18 or older. Be kind to the people on the other side. Sexual content, abuse, harassment and sharing phone numbers, emails, links or social accounts are not allowed: those messages are blocked and kept for safety review.",foot:"StrangersAbroad · be kind to the person on the other side.",pick:"Which language do you write in?",done:"Done",skip:"Skip",send:"Send",ph:"Say something…",you:"You",str:"Stranger",busy:"Translating…",tr:"Translated",online:"online",plus:"You + {n} strangers",plus1:"You + 1 stranger",wait:"Looking for strangers…",joined:"You're in. Write in your language, they read it in theirs.",came:"A stranger joined",left:"A stranger left",fail:"Couldn't translate this one",slow:"Slow down a little",off:"Connection lost. Reconnecting…",upd:"Updating, back in a few seconds…",back:"You're back in the same chat ✓",rej:"A stranger is back",alone:"Waiting for others to join…",typing:"is typing…",typing2:"are typing…",closed:"We're down for maintenance. Back soon.",blocked:"Not sent: sharing numbers, emails, links or social accounts isn't allowed here.",blockedAi:"Not sent: this message breaks the chat rules (sexual, abusive or harassing content)."},
-ar:{live:"ترجمة فورية · {n} لغة",rot:"هم يكتبون ب{a}، وأنت تقرأ ب{b}.",theirs:"شاشتهم",yours:"شاشتك",arrow:"ترجمة فورية",tag:"دردش مع غرباء من كل العالم، بترجمة فورية.",sub:"مجهول. بدون تسجيل.",start:"ابدأ المحادثة",writes:"أكتب بلغة",legal:"للبالغين فقط (+18). بالضغط على ابدأ المحادثة تأكد إن عمرك 18 أو أكثر. خلك محترم مع اللي بالطرف الثاني. ممنوع المحتوى الجنسي والإساءة والتحرش ومشاركة الأرقام والإيميلات والروابط وحسابات التواصل: هالرسائل تنمنع وتنحفظ للمراجعة.",foot:"StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني.",pick:"بأي لغة تكتب؟",done:"تم",skip:"تخطّي",send:"إرسال",ph:"اكتب شي…",you:"أنت",str:"غريب",busy:"جاري الترجمة…",tr:"مترجم",online:"متصل",plus:"أنت + {n} غرباء",wait:"ندوّر لك غرباء…",joined:"دخلت. اكتب بلغتك، وهم يقرؤونها بلغتهم.",came:"دخل غريب",left:"طلع غريب",fail:"ما قدرنا نترجم هذي الرسالة",slow:"شوي شوي",off:"انقطع الاتصال. نعيد الاتصال…",upd:"جاري التحديث، ثواني ونرجع…",back:"رجعت لنفس المحادثة ✓",rej:"رجع غريب",alone:"ننتظر أحد يدخل…",typing:"يكتب…",typing2:"يكتبون…",closed:"الموقع تحت الصيانة. نرجع قريب.",blocked:"ما انرسلت: ممنوع مشاركة الأرقام أو الإيميلات أو الروابط أو حسابات التواصل.",blockedAi:"ما انرسلت: الرسالة مخالفة (محتوى جنسي أو مسيء أو تحرش)."}};
+const T={en:{live:"Live translation · {n} languages",rot:"They write {a}. You read {b}.",theirs:"THEIR SCREEN",yours:"YOUR SCREEN",arrow:"Translated live",tag:"Chat with strangers worldwide, translated live.",sub:"Anonymous. No sign-up.",start:"Start Chatting",writes:"I write in",legal:"18+ only. By tapping Start Chatting you confirm you are 18 or older. Be kind to the people on the other side. Sexual content, abuse, harassment and sharing phone numbers, emails, links or social accounts are not allowed: those messages are blocked and kept for safety review.",foot:"StrangersAbroad · be kind to the person on the other side.",pick:"Which language do you write in?",done:"Done",skip:"Skip",send:"Send",ph:"Say something…",you:"You",str:"Stranger",busy:"Translating…",tr:"Translated",online:"online",plus:"You + {n} strangers",plus1:"You + 1 stranger",youPlus:"You +",wait:"Looking for strangers…",joined:"You're in. Write in your language, they read it in theirs.",came:"A stranger joined",left:"A stranger left",fail:"Couldn't translate this one",slow:"Slow down a little",off:"Connection lost. Reconnecting…",upd:"Updating, back in a few seconds…",back:"You're back in the same chat ✓",rej:"A stranger is back",alone:"Waiting for others to join…",typing:"is typing…",typing2:"are typing…",closed:"We're down for maintenance. Back soon.",blocked:"Not sent: sharing numbers, emails, links or social accounts isn't allowed here.",blockedAi:"Not sent: this message breaks the chat rules (sexual, abusive or harassing content)."},
+ar:{live:"ترجمة فورية · {n} لغة",rot:"هم يكتبون ب{a}، وأنت تقرأ ب{b}.",theirs:"شاشتهم",yours:"شاشتك",arrow:"ترجمة فورية",tag:"دردش مع غرباء من كل العالم، بترجمة فورية.",sub:"مجهول. بدون تسجيل.",start:"ابدأ المحادثة",writes:"أكتب بلغة",legal:"للبالغين فقط (+18). بالضغط على ابدأ المحادثة تأكد إن عمرك 18 أو أكثر. خلك محترم مع اللي بالطرف الثاني. ممنوع المحتوى الجنسي والإساءة والتحرش ومشاركة الأرقام والإيميلات والروابط وحسابات التواصل: هالرسائل تنمنع وتنحفظ للمراجعة.",foot:"StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني.",pick:"بأي لغة تكتب؟",done:"تم",skip:"تخطّي",send:"إرسال",ph:"اكتب شي…",you:"أنت",str:"غريب",busy:"جاري الترجمة…",tr:"مترجم",online:"متصل",plus:"أنت + {n} غرباء",youPlus:"أنت +",wait:"ندوّر لك غرباء…",joined:"دخلت. اكتب بلغتك، وهم يقرؤونها بلغتهم.",came:"دخل غريب",left:"طلع غريب",fail:"ما قدرنا نترجم هذي الرسالة",slow:"شوي شوي",off:"انقطع الاتصال. نعيد الاتصال…",upd:"جاري التحديث، ثواني ونرجع…",back:"رجعت لنفس المحادثة ✓",rej:"رجع غريب",alone:"ننتظر أحد يدخل…",typing:"يكتب…",typing2:"يكتبون…",closed:"الموقع تحت الصيانة. نرجع قريب.",blocked:"ما انرسلت: ممنوع مشاركة الأرقام أو الإيميلات أو الروابط أو حسابات التواصل.",blockedAi:"ما انرسلت: الرسالة مخالفة (محتوى جنسي أو مسيء أو تحرش)."}};
 const LN={en:{ar:"Arabic",en:"English",es:"Spanish",fr:"French",tr:"Turkish",ur:"Urdu",hi:"Hindi",id:"Indonesian",pt:"Portuguese",de:"German",ru:"Russian",zh:"Chinese",ja:"Japanese",ko:"Korean"},ar:{ar:"العربية",en:"الإنجليزية",es:"الإسبانية",fr:"الفرنسية",tr:"التركية",ur:"الأردية",hi:"الهندية",id:"الإندونيسية",pt:"البرتغالية",de:"الألمانية",ru:"الروسية",zh:"الصينية",ja:"اليابانية",ko:"الكورية"}};
 const DEMO=[["ja","ar","はじめまして！どこから来ましたか？","أهلاً! من وين أنت؟"],["es","en","¿Alguien aquí juega fútbol?","Does anyone here play football?"],["ar","tr","وش أكثر أكلة تحبونها في بلدكم؟","Ülkenizde en sevdiğiniz yemek ne?"],["fr","ko","Quelqu’un parle plusieurs langues ici ?","여기 여러 언어 하는 사람 있어요?"],["tr","es","Çay mı kahve mi? Ben kesinlikle çay","¿Té o café? Yo, definitivamente té"],["en","ja","It's 3am here and I can't sleep lol","こっちは夜中の3時で眠れない笑"]];
 let di=0;
@@ -217,7 +224,7 @@ const t=()=>T[uiLang];
 function applyUI(){
   const x=t();document.documentElement.lang=uiLang;document.documentElement.dir=uiLang==="ar"?"rtl":"ltr";
   $("#tTag").textContent=x.tag;$("#tLive").textContent=x.live.replace("{n}",cfg.languages.length);$("#tArrow").textContent=x.arrow;demo();$("#tSub").textContent=x.sub;$("#start").textContent=x.start;$("#tLegal").textContent=x.legal;$("#foot").textContent=x.foot;
-  $("#skip").textContent=x.skip;$("#send").textContent=x.send;$("#inp").placeholder=x.ph;$("#onL").textContent=x.online;
+  $("#skip").textContent=x.skip;$("#send").setAttribute("aria-label",x.send);$("#inp").placeholder=x.ph;$("#onL").textContent=x.online;
   $("#dlgT").textContent=x.pick;$("#dlgX").textContent=x.done;
   const lb=$("#langBtn");lb.textContent="";lb.append(fl(lang));const s=h("span","lt",LG[lang].nat);lb.append(s);
   const w=$("#writes");w.textContent=x.writes+" ";const b=h("b");b.append(fl(lang),LG[lang].nat);w.append(b);
@@ -270,20 +277,24 @@ function render(){
   if(!inRoom)return;const x=t();
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
-  ppl.append(h("b",null,others.length?(others.length===1&&x.plus1?x.plus1:x.plus.replace("{n}",others.length)):x.wait));
-  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];s.append(d,...tag(m.lang,m.cc));ppl.append(s)});
+  if(!others.length)ppl.append(h("b",null,x.wait));
+  else{ppl.append(h("b",null,x.youPlus));
+    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.append(d,fl(m.lang,m.cc),cName(m.cc)||(LG[m.lang]?LG[m.lang].nat:""));ppl.append(s)})}
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
+  const TRI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-3 7-6 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
   feed.forEach(m=>{
     if(m.k==="s"){const s=h("div",m.warn?"sys warn":"sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
-    const row=h("div","msg"+(mine?" me":""));row.style.setProperty("--col",col);
-    const hd=h("div","who");if(!mine){const d=h("i");d.style.background=col;hd.append(d)}
-    hd.append((mine?x.you:x.str+" "+(seat(m.from)+1))+" · ",...tag(m.lang,m.cc||ccOf(m.from)));
-    const b=h("div","bub");const o=h("p",null,m.text);o.dir="auto";b.append(o);
+    const row=h("div","msg"+(mine?" me":""));
+    const b=h("div","bub");
+    if(mine){const o=h("p","main",m.text);o.dir="auto";b.append(o);row.append(b);f.append(row);return}
+    const cc=m.cc||ccOf(m.from);
+    const hd=h("div","who");const d=h("i");d.style.background=col;hd.append(d,fl(m.lang,cc),cName(cc)||(LG[m.lang]?LG[m.lang].nat:""));
     const st=tr.get(m.id);
-    if(!mine&&st){const p=h("p","tr"+(st.s==="busy"?" busy":""));
-      if(st.s==="ok"){p.append(h("small",null,"↳ "+x.tr+" · "+LG[lang].nat));const s=h("span",null,st.text);s.dir="auto";p.append(s)}
-      else p.textContent=st.s==="busy"?x.busy:x.fail;b.append(p)}
+    const main=h("p","main",st&&st.s==="ok"?st.text:m.text);main.dir="auto";b.append(main);
+    if(st){const sub=h("p","orig"+(st.s==="busy"?" busy":""));const ic=h("span","ic");ic.innerHTML=TRI;sub.append(ic);
+      const s=h("span",null,st.s==="ok"?m.text:st.s==="busy"?x.busy:x.fail);s.dir="auto";sub.append(s);
+      if(st.s==="ok")sub.title=x.tr+" · "+(LG[m.lang]?LG[m.lang].nat:"");b.append(sub)}
     row.append(hd,b);f.append(row)});
   if(atEnd)f.scrollTop=f.scrollHeight;
 }
