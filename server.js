@@ -4,6 +4,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { WebSocketServer } from "ws";
 import geoip from "geoip-lite";
 
@@ -318,6 +320,40 @@ async function onMessage(c, text) {
   }));
 }
 
+
+/* ---------------- server health ---------------- */
+const loop = monitorEventLoopDelay({ resolution: 20 }); loop.enable();
+let lastCpu = os.cpus().map(c => c.times);
+const samples = [];  // one every 30s, last 2 hours
+let httpCount = 0;
+function cpuPct() {
+  const now = os.cpus().map(c => c.times); let idle = 0, total = 0;
+  now.forEach((t, i) => { const p = lastCpu[i] || t; const d = k => t[k] - p[k]; const tot = d("user") + d("nice") + d("sys") + d("idle") + d("irq"); idle += d("idle"); total += tot; });
+  lastCpu = now; return total ? Math.round((1 - idle / total) * 1000) / 10 : 0;
+}
+function disk() { try { const st = fs.statfsSync("/"); const total = st.blocks * st.bsize, free = st.bavail * st.bsize; return { total, used: total - free, pct: Math.round((1 - free / total) * 1000) / 10 }; } catch { return null; } }
+function sample() {
+  const mu = process.memoryUsage();
+  const s = { at: Date.now(), cpu: cpuPct(), mem: Math.round((1 - os.freemem() / os.totalmem()) * 1000) / 10, rss: mu.rss, heap: mu.heapUsed,
+    lag: Math.round(loop.mean / 1e6 * 10) / 10, lagMax: Math.round(loop.max / 1e6), ws: clients.size, rooms: rooms.size, req: httpCount };
+  httpCount = 0; loop.reset();
+  samples.push(s); while (samples.length > 240) samples.shift();
+  return s;
+}
+setTimeout(sample, 2000); setInterval(sample, 30000);
+function serverPayload() {
+  const last = samples[samples.length - 1] || sample();
+  return {
+    now: last, samples,
+    host: { name: os.hostname(), platform: os.platform() + " " + os.release(), arch: os.arch(), cores: os.cpus().length, cpuModel: (os.cpus()[0] || {}).model || "",
+      memTotal: os.totalmem(), memFree: os.freemem(), load: os.loadavg().map(x => Math.round(x * 100) / 100), sysUptime: Math.round(os.uptime()) },
+    app: { node: process.version, pid: process.pid, uptime: Math.round(process.uptime()), rss: process.memoryUsage().rss, heapTotal: process.memoryUsage().heapTotal, port: PORT },
+    disk: disk(),
+    translator: { engine: settings.translator, lastError, libre: libreCodes ? libreCodes.size : null },
+    flagsStored: flags.length,
+  };
+}
+
 /* ---------------- http ---------------- */
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 const json = (res, code, o, h = {}) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store", ...h }); res.end(JSON.stringify(o)); };
@@ -357,6 +393,7 @@ async function admin(req, res, p) {
   if (!session(req)) return json(res, 401, { error: "login" });
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
+  if (p === "/admin/api/server") return json(res, 200, serverPayload());
   if (p === "/admin/api/flags") {
     pruneFlags(); const d = today(); const items = flags.slice(-300).reverse();
     // Arabic translation for the admin, done once per message and kept with it
@@ -415,6 +452,7 @@ async function admin(req, res, p) {
 const clientConfig = () => ({ languages: settings.languages, maxLen: settings.maxLen, roomSize: settings.roomSize, notice: settings.notice, open: settings.open });
 
 const server = http.createServer(async (req, res) => {
+  httpCount++;
   const url = new URL(req.url, "http://x");
   let p = url.pathname;
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
