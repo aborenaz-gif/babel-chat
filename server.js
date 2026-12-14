@@ -1,4 +1,5 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
+import { detect as detectContact, digitsOf } from "./lib/contact.js";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,7 +37,8 @@ const DEFAULTS = {
   languages: Object.keys(LANGS),
   notice: "",           // banner shown on the landing page
   open: true,           // false = maintenance, new joins refused
-  noRematch: true,      // keep people apart from those they were with in the last 10 minutes
+  noRematch: true,
+  moderation: true,     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
 let settings = { ...DEFAULTS, ...readJSON("settings.json", {}) };
 const saveSettings = () => writeJSON("settings.json", settings);
@@ -44,6 +46,11 @@ const saveSettings = () => writeJSON("settings.json", settings);
 /* ---------------- stats ---------------- */
 const dayKey = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10); // Riyadh
 const hourOf = (t = Date.now()) => new Date(t + 3 * 3600e3).getUTCHours();
+let flags = readJSON("flags.json", []);   // blocked messages, full text, kept 30 days / 2000 entries
+const FLAG_DAYS = 30;
+function pruneFlags() { const cut = Date.now() - FLAG_DAYS * 864e5; flags = flags.filter(f => f.at > cut).slice(-2000); }
+let flagsDirty = false;
+setInterval(() => { if (flagsDirty) { pruneFlags(); writeJSON("flags.json", flags); flagsDirty = false; } }, 15000);
 let stats = readJSON("stats.json", { days: {}, total: { msgs: 0, tr: 0, joins: 0 } });
 function today() {
   const k = dayKey();
@@ -227,6 +234,18 @@ async function onMessage(c, text) {
   c.stamps = c.stamps.filter(s => now - s < 10000);
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
   c.stamps.push(now);
+  if (settings.moderation !== false) {
+    c.digits = (c.digits || []).filter(x => now - x.at < 120000);
+    const hit = detectContact(text, c.digits.map(x => x.d).join(""));
+    const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
+    if (hit) {
+      c.strikes = (c.strikes || 0) + 1;
+      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: c.strikes, others: room.size - 1 });
+      flagsDirty = true;
+      const d = today(); d.flags ||= {}; d.flags[hit.kind] = (d.flags[hit.kind] || 0) + 1;
+      return send(c, { t: "blocked", kind: hit.kind });
+    }
+  }
   bump("msgs"); today().hours[hourOf()]++;
   const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, text, at: now };
   for (const o of room) send(o, m);
@@ -282,6 +301,7 @@ async function admin(req, res, p) {
   if (!session(req)) return json(res, 401, { error: "login" });
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
+  if (p === "/admin/api/flags") { pruneFlags(); const d = today(); return json(res, 200, { today: d.flags || {}, total: flags.length, days: FLAG_DAYS, items: flags.slice(-300).reverse() }); }
   if (p === "/admin/api/settings" && req.method === "GET") return json(res, 200, publicSettings());
   if (p === "/admin/api/settings" && req.method === "POST") {
     const b = await body(req).catch(() => null); if (!b) return json(res, 400, { error: "bad_json" });
@@ -300,6 +320,7 @@ async function admin(req, res, p) {
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
+    if (typeof b.moderation === "boolean") n.moderation = b.moderation;
     if (n.libreUrl) libreCodes = null;
     settings = { ...settings, ...n }; saveSettings(); cache.clear();
     for (const c of clients) send(c, { t: "config", ...clientConfig() });
@@ -375,6 +396,7 @@ setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate();
 setInterval(libreLangs, 5 * 60000); libreLangs();
 const flush = () => {
   try { writeJSON("stats.json", stats); } catch {}
+  try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
   setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
 };

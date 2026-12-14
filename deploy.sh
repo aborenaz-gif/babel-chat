@@ -45,7 +45,7 @@ fi
 
 echo "==> App files -> $APP_DIR"
 mkdir -p "$APP_DIR"
-cp -r "$SRC"/server.js "$SRC"/package.json "$SRC"/package-lock.json "$SRC"/public "$APP_DIR"/
+cp -r "$SRC"/server.js "$SRC"/package.json "$SRC"/package-lock.json "$SRC"/public "$SRC"/lib "$APP_DIR"/
 cd "$APP_DIR"
 npm ci --omit=dev
 if [ ! -f .env ]; then

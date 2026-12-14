@@ -24,7 +24,7 @@ jobs:
           host: ${{ secrets.DO_HOST }}
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
-          source: "server.js,package.json,package-lock.json,public,deploy.sh"
+          source: "server.js,package.json,package-lock.json,public,lib,deploy.sh"
           target: /root/babel-src
           rm: true
 
