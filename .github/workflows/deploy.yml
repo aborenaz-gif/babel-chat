@@ -1,0 +1,46 @@
+name: Deploy to DigitalOcean
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check
+        run: node --check server.js && bash -n deploy.sh
+
+      - name: Copy files to droplet
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          source: "server.js,package.json,package-lock.json,public,deploy.sh"
+          target: /root/babel-src
+          rm: true
+
+      - name: Install and restart
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DOMAIN: ${{ secrets.DOMAIN }}
+          EMAIL: ${{ secrets.EMAIL }}
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          envs: API_KEY,DOMAIN,EMAIL
+          command_timeout: 15m
+          script: |
+            cd /root/babel-src
+            API_KEY="$API_KEY" DOMAIN="$DOMAIN" EMAIL="$EMAIL" bash deploy.sh
+            sleep 2 && curl -fsS http://127.0.0.1:3010/health
