@@ -9,6 +9,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/countries.js"></script>
 <script>try{const t=localStorage.getItem("sa.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{color-scheme:light;--bg:#fdf6e9;--top:#fbe9c4;--ink:#3b2f26;--mut:#8b7d6f;--line:#eadfcb;--card:#fffaf1;--pri:#f2c14e;--pri2:#e9ad2c;--pink:#f2b8d2;--c1:#e9a23b;--c2:#5b8def;--c3:#e58fb5;--c4:#4fae8a;--c5:#9b7be0;--c6:#e46a5a;--c7:#3fb0c9;--c8:#8a9a3c}
@@ -197,7 +198,7 @@ const COLS=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c
 const $=s=>document.querySelector(s);
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const fl=(c,cc)=>{const i=document.createElement("img");i.className="fl";i.alt="";const lf="/flags/"+LG[c].cc+".svg";i.src=cc&&/^[a-z]{2}$/.test(cc)?"/flags/"+cc+".svg":lf;i.onerror=()=>{i.onerror=null;i.src=lf};return i};
-const cName=cc=>{if(!cc)return "";try{return new Intl.DisplayNames([uiLang],{type:"region"}).of(cc.toUpperCase())}catch(e){return cc.toUpperCase()}};
+const cName=cc=>shortCountry(cc,uiLang);
 const tag=(lang,cc)=>{const n=cName(cc);return [fl(lang,cc)," "+(n?n+" · ":"")+LG[lang].nat]};
 const ccOf=id=>{const m=mem.find(x=>x.id===id);return m&&m.cc};
 const typers=new Map();
