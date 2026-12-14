@@ -18,6 +18,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,Rubik
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
+.fl{width:20px;height:15px;border-radius:3px;object-fit:cover;vertical-align:-2px;box-shadow:0 0 0 1px #0002;flex:none}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -109,6 +110,8 @@ const LG=Object.fromEntries(L.map(x=>[x[0],{nat:x[1],flag:x[2]}]));
 const T={en:{tag:"Talk to someone new.",sub:"One tap drops you into a private text room with 3 strangers. Write in your language, read theirs translated live under every message. No names, no signups, zero chat history.",pick:"I write in",start:"Start Chatting",note:"Be kind. Messages aren't stored and disappear when you leave.",skip:"Skip",send:"Send",ph:"Say something…",you:"You",str:"Stranger",busy:"Translating…",done:"Translated",online:"online",plus:"You + {n} strangers",wait:"Looking for strangers…",joined:"You're in. Write in your language, they read it in theirs.",came:"A stranger joined",left:"A stranger left",fail:"Couldn't translate this one",slow:"Slow down a little",off:"Connection lost. Reconnecting…",alone:"Waiting for others to join…"},
 ar:{tag:"كلّم أحد جديد.",sub:"ضغطة وحدة تدخلك غرفة نصية خاصة مع ٣ غرباء. اكتب بلغتك واقرأ رسايلهم مترجمة فوراً تحت كل رسالة. بدون أسماء، بدون تسجيل، وبدون أي سجل محادثات.",pick:"أكتب بلغة",start:"ابدأ المحادثة",note:"خلك محترم. الرسايل ما تنحفظ وتختفي أول ما تطلع.",skip:"تخطّي",send:"إرسال",ph:"اكتب شي…",you:"أنت",str:"غريب",busy:"جاري الترجمة…",done:"مترجم",online:"متصل",plus:"أنت + {n} غرباء",wait:"ندوّر لك غرباء…",joined:"دخلت. اكتب بلغتك، وهم يقرؤونها بلغتهم.",came:"دخل غريب",left:"طلع غريب",fail:"ما قدرنا نترجم هذي الرسالة",slow:"شوي شوي",off:"انقطع الاتصال. نعيد الاتصال…",alone:"ننتظر أحد يدخل…"}};
 const COLS=["var(--c1)","var(--c2)","var(--c3)","var(--c4)"];
+const FL={"ar": "sa", "en": "us", "es": "mx", "fr": "fr", "tr": "tr", "ur": "pk", "hi": "in", "id": "id", "pt": "br", "de": "de", "ru": "ru", "zh": "cn", "ja": "jp", "ko": "kr"};
+const fl=c=>{const i=document.createElement("img");i.className="fl";i.alt="";i.src="/flags/"+FL[c]+".svg";return i};
 const $=s=>document.querySelector(s);
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 let lang=(navigator.language||"en").slice(0,2);if(!LG[lang])lang="en";
@@ -121,7 +124,7 @@ function applyUI(){
   $("#tTag").textContent=t.tag;$("#tSub").textContent=t.sub;$("#tPick").textContent=t.pick;$("#start").textContent=t.start;$("#tNote").textContent=t.note;
   $("#skip").textContent=t.skip;$("#send").textContent=t.send;$("#inp").placeholder=t.ph;
   const box=$("#langs");box.textContent="";
-  L.forEach(([c,n,f])=>{const b=h("button",null,f+" "+n);b.type="button";b.setAttribute("aria-pressed",c===lang);b.onclick=()=>{lang=c;try{localStorage.setItem("babel.lang",c)}catch(e){}applyUI();out({t:"lang",lang})};box.append(b)});
+  L.forEach(([c,n,f])=>{const b=h("button");b.append(fl(c)," "+n);b.type="button";b.setAttribute("aria-pressed",c===lang);b.onclick=()=>{lang=c;try{localStorage.setItem("babel.lang",c)}catch(e){}applyUI();out({t:"lang",lang})};box.append(b)});
 }
 
 function connect(){
@@ -152,14 +155,14 @@ function render(){
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
   ppl.append(h("b",null,others.length?t.plus.replace("{n}",others.length):t.wait));
-  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%4];s.append(d,document.createTextNode(LG[m.lang].flag+" "+LG[m.lang].nat));ppl.append(s)});
+  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%4];s.append(d,fl(m.lang)," "+LG[m.lang].nat);ppl.append(s)});
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   feed.forEach(m=>{
     if(m.k==="s"){f.append(h("div","sys",m.text));return}
     const mine=m.from===me;const col=COLS[seat(m.from)%4];
     const row=h("div","msg"+(mine?" me":""));row.style.setProperty("--col",col);
     const hd=h("div","who");if(!mine){const d=h("i");d.style.background=col;hd.append(d)}
-    hd.append(document.createTextNode((mine?t.you:t.str+" "+(seat(m.from)+1))+" · "+LG[m.lang].flag+" "+LG[m.lang].nat));
+    hd.append((mine?t.you:t.str+" "+(seat(m.from)+1))+" · ",fl(m.lang)," "+LG[m.lang].nat);
     const b=h("div","bub");const o=h("p",null,m.text);o.dir="auto";b.append(o);
     const st=tr.get(m.id);
     if(!mine&&st){const p=h("p","tr"+(st.s==="busy"?" busy":""));
