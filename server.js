@@ -255,7 +255,7 @@ const ipOf = req => (req.headers["x-forwarded-for"] || req.socket.remoteAddress 
 function statsPayload() {
   const d = today(), yk = dayKey(Date.now() - 864e5), y = stats.days[yk] || {};
   const waiting = [...rooms.values()].filter(r => r.size === 1).length;
-  const langsNow = {}, ccNow = {}; for (const c of clients) if (c.room) { langsNow[c.lang] = (langsNow[c.lang] || 0) + 1; if (c.cc) ccNow[c.cc] = (ccNow[c.cc] || 0) + 1; }
+  const langsNow = {}, ccNow = {}; for (const c of clients) { const k = c.cc || "xx"; ccNow[k] = (ccNow[k] || 0) + 1; if (c.room) langsNow[c.lang] = (langsNow[c.lang] || 0) + 1; }
   const last7 = Array.from({ length: 7 }, (_, i) => { const k = dayKey(Date.now() - (6 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0 }; });
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
