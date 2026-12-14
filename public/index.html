@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>StrangersAbroad - talk to strangers in any language</title>
 <meta name="description" content="One tap and you're in an anonymous text room with strangers from around the world. Write in your language, read theirs translated live.">
 <meta name="theme-color" content="#fbf1dd">
@@ -15,7 +15,8 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#191512;--top:#2a2115;--ink:#f3e8d8;--mut:#a8998a;--line:#3a3129;--card:#221d18}
 *{box-sizing:border-box;min-width:0;scrollbar-width:none}*::-webkit-scrollbar{display:none}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
+body.inchat{overflow:hidden;position:fixed;inset:0;width:100%}
 body{margin:0;background:linear-gradient(180deg,var(--top) 0,var(--bg) 220px) var(--bg);color:var(--ink);font:15px/1.6 Figtree,Rubik,system-ui,sans-serif;overflow-x:clip}
 :lang(ar) body,[dir=rtl] body{font-family:Rubik,Figtree,system-ui,sans-serif}
 button,input{font:inherit;color:inherit}
@@ -27,7 +28,7 @@ button{cursor:pointer}
 </head>
 <body>
 <style>
-.app{max-width:760px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;padding:0 16px}
+.app{max-width:760px;margin:0 auto;height:var(--vh,100dvh);display:flex;flex-direction:column;padding:0 16px}
 header{display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;background:none;border:0;padding:0}
 .brand img{width:32px;height:32px}
@@ -215,7 +216,7 @@ const openPick=()=>{try{dlg.showModal()}catch(e){dlg.setAttribute("open","")}};
 $("#langBtn").onclick=openPick;$("#writes").onclick=openPick;$("#dlgX").onclick=()=>dlg.close();
 $("#uiBtn").onclick=()=>{uiLang=uiLang==="ar"?"en":"ar";store.set("sa.ui",uiLang);applyUI()};
 $("#themeBtn").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;store.set("sa.theme",n)};
-$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
+$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
 
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
@@ -267,10 +268,15 @@ function render(){
   if(atEnd)f.scrollTop=f.scrollHeight;
 }
 
-$("#start").onclick=()=>{if(!cfg.open)return;inRoom=true;$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});$("#inp").focus()};
+const vv=window.visualViewport;
+function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
+if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
+$("#inp").addEventListener("focus",()=>setTimeout(fitVV,60));
+const touch=matchMedia("(pointer:coarse)").matches;
+$("#start").onclick=()=>{if(!cfg.open)return;inRoom=true;document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});if(!touch)$("#inp").focus();fitVV()};
 $("#skip").onclick=()=>{mem=[];feed=[];render();out({t:"join",lang,skip:true})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
-$("#bar").onsubmit=e=>{e.preventDefault();const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen)})};
+$("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen)})};
 fetch("/config").then(r=>r.json()).then(setCfg).catch(()=>{});
 applyUI();connect();
 }
