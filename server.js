@@ -354,7 +354,16 @@ async function admin(req, res, p) {
   if (!session(req)) return json(res, 401, { error: "login" });
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
-  if (p === "/admin/api/flags") { pruneFlags(); const d = today(); return json(res, 200, { today: d.flags || {}, total: flags.length, days: FLAG_DAYS, items: flags.slice(-300).reverse() }); }
+  if (p === "/admin/api/flags") {
+    pruneFlags(); const d = today(); const items = flags.slice(-300).reverse();
+    // Arabic translation for the admin, done once per message and kept with it
+    const need = items.filter(f => f.lang !== "ar" && f.ar === undefined).slice(0, 25);
+    await Promise.all(need.map(f => Promise.race([
+      translate(f.text, f.lang, "ar").then(t => { f.ar = t; flagsDirty = true; }).catch(() => {}),
+      new Promise(r => setTimeout(r, 6000)),
+    ])));
+    return json(res, 200, { today: d.flags || {}, total: flags.length, days: FLAG_DAYS, items });
+  }
   if (p === "/admin/api/settings" && req.method === "GET") return json(res, 200, publicSettings());
   if (p === "/admin/api/settings" && req.method === "POST") {
     const b = await body(req).catch(() => null); if (!b) return json(res, 400, { error: "bad_json" });
