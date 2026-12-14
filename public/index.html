@@ -17,7 +17,7 @@
 [hidden]{display:none!important}
 html,body{height:100%;overscroll-behavior:none}
 html.inchat,html.inchat body{overflow:hidden;height:100%;overscroll-behavior:none}
-body.inchat .app{height:var(--vh,100dvh);min-height:0}
+body.inchat .app{height:var(--vh,100dvh);min-height:0;transform:translateY(var(--vt,0px))}
 body.kb header,body.kb .notice,body.kb footer,body.kb .typing:empty{display:none!important}
 body.kb #chat{margin:6px 0;border-radius:16px}
 body.kb .ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:8px 12px;font-size:13px;white-space:nowrap}
@@ -300,7 +300,7 @@ function render(){
 }
 
 const vv=window.visualViewport;
-let maxVV=0;function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");maxVV=Math.max(maxVV,vv.height);const typing=touch&&document.activeElement===$("#inp");document.body.classList.toggle("kb",inRoom&&(typing||vv.height<maxVV*0.8));if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
+let maxVV=0;function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");document.documentElement.style.setProperty("--vt",(inRoom?Math.max(0,vv.offsetTop):0)+"px");maxVV=Math.max(maxVV,vv.height);const typing=touch&&document.activeElement===$("#inp");document.body.classList.toggle("kb",inRoom&&(typing||vv.height<maxVV*0.8));if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
 if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
 $("#inp").addEventListener("focus",()=>{fitVV();setTimeout(fitVV,60);setTimeout(fitVV,350)});$("#inp").addEventListener("blur",()=>setTimeout(fitVV,60));
 const touch=matchMedia("(pointer:coarse)").matches;
