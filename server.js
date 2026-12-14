@@ -187,15 +187,30 @@ function resume(c, r) {
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
   return true;
 }
+const MET_MS = 10 * 60 * 1000;
+function remember(c, otherId, now) { (c.met ||= new Map()).set(otherId, now); }
+function recent(c, now) {
+  if (!c.met) return new Map();
+  for (const [k, t] of c.met) if (now - t > MET_MS) c.met.delete(k);
+  return c.met;
+}
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
   const had = c.room;
+  const now = Date.now();
+  const prev = rooms.get(c.room);
+  if (prev) for (const o of prev) if (o !== c) { remember(c, o.id, now); remember(o, c.id, now); }
   leave(c);
   bump(had ? "skips" : "joins");
   if (had) stats.total.joins += 0;
   const d = today(); d.langs[c.lang] = (d.langs[c.lang] || 0) + 1; if (c.cc) { d.countries ||= {}; d.countries[c.cc] = (d.countries[c.cc] || 0) + 1; }
   let best = null;
-  for (const [id, room] of rooms) if (id !== avoid && room.size < settings.roomSize && (!best || room.size > rooms.get(best).size)) best = id;
+  const met = recent(c, now);
+  for (const [id, room] of rooms) {
+    if (id === avoid || room.size >= settings.roomSize) continue;
+    if ([...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue; // don't put people back with someone they just left
+    if (!best || room.size > rooms.get(best).size) best = id;
+  }
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) rooms.set(id, new Set());
   const room = rooms.get(id);
