@@ -42,6 +42,7 @@ const DEFAULTS = {
   noRematch: true,
   diverseRooms: true,
   maxSameCountry: 1,
+  showCity: true,       // show the approximate city (from IP) next to the country in chats
   kickAfter: 3,         // blocked messages before a user is removed (0 = never)
   kickMinutes: 10,      // how long a removed user cannot join    // with diverseRooms: most people from one country in a room (lone waiters past 30s excepted)   // prefer rooms with no one from the same country; fall back to mixed rooms
   moderation: true,
@@ -180,7 +181,18 @@ let lastError = null;
 const clients = new Set();
 const rooms = new Map();
 const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc }));
+const cityAr = readJSON("cities.json", {});   // English city name -> Arabic, filled once per city
+let citiesDirty = false; setInterval(() => { if (citiesDirty) { writeJSON("cities.json", cityAr); citiesDirty = false; } }, 30000);
+function arCity(city) {
+  if (!city) return "";
+  if (city in cityAr) return cityAr[city];
+  cityAr[city] = "";  // in flight; English meanwhile
+  translate(city, "en", "ar", "claude").catch(() => translate(city, "en", "ar"))
+    .then(t => { cityAr[city] = String(t || "").replace(/[.!؟?]+$/, "").trim().slice(0, 40); citiesDirty = true; }).catch(() => { delete cityAr[city]; });
+  return "";
+}
+const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city) };
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc, ...place(c) }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -361,7 +373,7 @@ async function onMessage(c, text) {
     room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   }
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, ...place(c), text, at: now };
   for (const o of room) send(o, m);
   const targets = new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang));
   await Promise.all([...targets].map(async lang => {
@@ -479,6 +491,7 @@ async function admin(req, res, p) {
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
+    if (typeof b.showCity === "boolean") n.showCity = b.showCity;
     if (Number.isInteger(b.kickAfter) && b.kickAfter >= 0 && b.kickAfter <= 50) n.kickAfter = b.kickAfter;
     if (Number.isInteger(b.kickMinutes) && b.kickMinutes >= 1 && b.kickMinutes <= 1440) n.kickMinutes = b.kickMinutes;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
@@ -535,8 +548,9 @@ function countryOf(req) {
   const ip = ipOf(req);
   try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
 }
+function cityOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 ? String(g.city).slice(0, 40) : ""; } catch { return ""; } }
 wss.on("connection", (ws, req) => {
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), room: null, stamps: [], alive: true };
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), room: null, stamps: [], alive: true };
   c.strikes = strikesOf(c.ip);
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
