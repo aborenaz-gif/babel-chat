@@ -17,6 +17,12 @@
 [hidden]{display:none!important}
 html,body{height:100%;overscroll-behavior:none}
 body.inchat{overflow:hidden;position:fixed;inset:0;width:100%}
+body.kb header,body.kb .notice,body.kb footer,body.kb .typing:empty{display:none!important}
+body.kb #chat{margin:6px 0;border-radius:16px}
+body.kb .ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:8px 12px;font-size:13px;white-space:nowrap}
+body.kb .ppl>*{flex:none}
+body.kb #feed{padding:10px 12px;gap:10px}
+body.kb .bar{padding:8px}
 body{margin:0;background:linear-gradient(180deg,var(--top) 0,var(--bg) 220px) var(--bg);color:var(--ink);font:15px/1.6 Figtree,Rubik,system-ui,sans-serif;overflow-x:clip}
 :lang(ar) body,[dir=rtl] body{font-family:Rubik,Figtree,system-ui,sans-serif}
 button,input{font:inherit;color:inherit}
@@ -39,7 +45,7 @@ header{display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 .on{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;margin-inline-end:4px}
 .on i{width:7px;height:7px;border-radius:50%;background:#22b35e}
 .notice{margin:0 auto 6px;font-size:13px;color:var(--mut);text-align:center;max-width:60ch}
-@media(max-width:520px){.pill .lt{display:none}.on span{display:none}}
+@media(max-width:520px){.pill .lt{display:none}.on span{display:none}.ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;white-space:nowrap}.ppl>*{flex:none}}
 </style>
 <div class="app">
 <header>
@@ -269,7 +275,7 @@ function render(){
 }
 
 const vv=window.visualViewport;
-function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
+function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");document.body.classList.toggle("kb",inRoom&&vv.height<window.innerHeight*0.8);if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
 if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
 $("#inp").addEventListener("focus",()=>setTimeout(fitVV,60));
 const touch=matchMedia("(pointer:coarse)").matches;
