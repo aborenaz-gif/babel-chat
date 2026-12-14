@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { WebSocketServer } from "ws";
+import geoip from "geoip-lite";
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const PUBLIC = path.join(ROOT, "public");
@@ -158,7 +159,7 @@ let lastError = null;
 const clients = new Set();
 const rooms = new Map();
 const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang }));
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -186,7 +187,7 @@ function join(c, avoid) {
   leave(c);
   bump(had ? "skips" : "joins");
   if (had) stats.total.joins += 0;
-  const d = today(); d.langs[c.lang] = (d.langs[c.lang] || 0) + 1;
+  const d = today(); d.langs[c.lang] = (d.langs[c.lang] || 0) + 1; if (c.cc) { d.countries ||= {}; d.countries[c.cc] = (d.countries[c.cc] || 0) + 1; }
   let best = null;
   for (const [id, room] of rooms) if (id !== avoid && room.size < settings.roomSize && (!best || room.size > rooms.get(best).size)) best = id;
   const id = best || crypto.randomBytes(6).toString("hex");
@@ -205,7 +206,7 @@ async function onMessage(c, text) {
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
   c.stamps.push(now);
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, text, at: now };
   for (const o of room) send(o, m);
   const targets = new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang));
   await Promise.all([...targets].map(async lang => {
@@ -232,11 +233,11 @@ const ipOf = req => (req.headers["x-forwarded-for"] || req.socket.remoteAddress 
 function statsPayload() {
   const d = today(), yk = dayKey(Date.now() - 864e5), y = stats.days[yk] || {};
   const waiting = [...rooms.values()].filter(r => r.size === 1).length;
-  const langsNow = {}; for (const c of clients) if (c.room) langsNow[c.lang] = (langsNow[c.lang] || 0) + 1;
+  const langsNow = {}, ccNow = {}; for (const c of clients) if (c.room) { langsNow[c.lang] = (langsNow[c.lang] || 0) + 1; if (c.cc) ccNow[c.cc] = (ccNow[c.cc] || 0) + 1; }
   const last7 = Array.from({ length: 7 }, (_, i) => { const k = dayKey(Date.now() - (6 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0 }; });
   return {
-    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow },
-    today: { msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, pairs: d.pairs, hours: d.hours, online: d.online },
+    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
+    today: { msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     total: stats.total, last7,
     translator: { engine: settings.translator, libre: libreStatus, lastError },
@@ -321,8 +322,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
-wss.on("connection", ws => {
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", room: null, stamps: [], alive: true };
+function countryOf(req) {
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim().replace(/^::ffff:/, "");
+  try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
+}
+wss.on("connection", (ws, req) => {
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), room: null, stamps: [], alive: true };
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
   const h = hourOf(); if (clients.size > d.online[h]) d.online[h] = clients.size;

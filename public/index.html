@@ -173,7 +173,8 @@ setInterval(()=>{if(!inRoom&&!document.hidden){di++;demo()}},3400);
 const COLS=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)","var(--c7)","var(--c8)"];
 const $=s=>document.querySelector(s);
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const fl=c=>{const i=document.createElement("img");i.className="fl";i.alt="";i.src="/flags/"+LG[c].cc+".svg";return i};
+const fl=(c,cc)=>{const i=document.createElement("img");i.className="fl";i.alt="";const lf="/flags/"+LG[c].cc+".svg";i.src=cc&&/^[a-z]{2}$/.test(cc)?"/flags/"+cc+".svg":lf;i.onerror=()=>{i.onerror=null;i.src=lf};return i};
+const ccOf=id=>{const m=mem.find(x=>x.id===id);return m&&m.cc};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 function tzLang(){let z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
   const M=[[/^(Asia\/(Riyadh|Dubai|Kuwait|Qatar|Bahrain|Muscat|Baghdad|Amman|Beirut|Damascus|Aden|Gaza|Hebron)|Africa\/(Cairo|Tripoli|Tunis|Algiers|Casablanca|Khartoum|Nouakchott|El_Aaiun))$/,"ar"],
@@ -231,8 +232,8 @@ function on(d){
   if(d.t==="restarting"){restarting=true;if(inRoom)sys(x.upd);return}
   if(d.t==="joined"&&d.resumed){restarting=false;me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));feed.push({k:"s",text:x.back})}
   else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));feed.push({k:"s",text:x.joined});if(mem.length<2)feed.push({k:"s",text:x.alone})}
-  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",text:x.came,lang:w&&w.lang})}
-  else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",text:x.left,lang:w&&w.lang})}
+  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",text:x.came,lang:w&&w.lang,cc:w&&w.cc})}
+  else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",text:x.left,lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="msg"){feed.push({k:"m",...d});if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});$("#typing").textContent=""}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
   else if(d.t==="slow"){feed.push({k:"s",text:x.slow})}
@@ -247,14 +248,14 @@ function render(){
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
   ppl.append(h("b",null,others.length?(others.length===1&&x.plus1?x.plus1:x.plus.replace("{n}",others.length)):x.wait));
-  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];s.append(d,fl(m.lang)," "+LG[m.lang].nat);ppl.append(s)});
+  others.forEach(m=>{const s=h("span");const d=h("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc)," "+LG[m.lang].nat);ppl.append(s)});
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   feed.forEach(m=>{
-    if(m.k==="s"){const s=h("div","sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",fl(m.lang)," "+LG[m.lang].nat)}f.append(s);return}
+    if(m.k==="s"){const s=h("div","sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",fl(m.lang,m.cc)," "+LG[m.lang].nat)}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));row.style.setProperty("--col",col);
     const hd=h("div","who");if(!mine){const d=h("i");d.style.background=col;hd.append(d)}
-    hd.append((mine?x.you:x.str+" "+(seat(m.from)+1))+" · ",fl(m.lang)," "+LG[m.lang].nat);
+    hd.append((mine?x.you:x.str+" "+(seat(m.from)+1))+" · ",fl(m.lang,m.cc||ccOf(m.from))," "+LG[m.lang].nat);
     const b=h("div","bub");const o=h("p",null,m.text);o.dir="auto";b.append(o);
     const st=tr.get(m.id);
     if(!mine&&st){const p=h("p","tr"+(st.s==="busy"?" busy":""));
