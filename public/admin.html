@@ -102,6 +102,10 @@ textarea{min-height:70px;resize:vertical}
 .st i{width:9px;height:9px;border-radius:50%}
 </style>
 <main id="v-stats" hidden>
+  <div class="panels" style="margin-bottom:16px">
+    <section class="panel"><h3>الموجودين الآن</h3><p class="muted">حسب الدولة - كل اللي فاتحين الموقع الحين</p><div class="rows" id="nowc"></div></section>
+    <section class="panel"><h3>اللغات الآن</h3><p class="muted">اللغات داخل الغرف حالياً</p><div class="rows" id="nowl"></div></section>
+  </div>
   <div class="cards" id="cards"></div>
   <div class="panels">
     <section class="panel"><h3>الرسائل حسب الساعة</h3><p class="muted">اليوم، بتوقيت الرياض</p><div class="cols" id="hours"></div></section>
@@ -110,8 +114,6 @@ textarea{min-height:70px;resize:vertical}
     <section class="panel"><h3>أكثر أزواج الترجمة</h3><p class="muted">من لغة إلى لغة، اليوم</p><div class="rows" id="pairs"></div></section>
     <section class="panel"><h3>حالة الترجمة</h3><p class="muted">المحرك الحالي وآخر خطأ</p><div class="rows" id="trs"></div></section>
     <section class="panel"><h3>الدول اليوم</h3><p class="muted">عدد مرات الدخول من كل دولة</p><div class="rows" id="ctry"></div></section>
-    <section class="panel"><h3>الموجودين الآن</h3><p class="muted">حسب الدولة - كل اللي فاتحين الموقع الحين</p><div class="rows" id="nowc"></div></section>
-    <section class="panel"><h3>اللغات الآن</h3><p class="muted">اللغات داخل الغرف حالياً</p><div class="rows" id="nowl"></div></section>
   </div>
   <p class="muted" id="upd" style="margin-top:14px"></p>
   <p class="muted" id="safe"></p>
