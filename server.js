@@ -471,7 +471,10 @@ async function admin(req, res, p) {
         .then(t => { f.ar = t; flagsDirty = true; }).catch(e => { f.arErr = String(e.message).slice(0, 60); }),
       new Promise(r => setTimeout(r, 6000)),
     ])));
-    return json(res, 200, { today: d.flags || {}, total: flags.length, days: FLAG_DAYS, items });
+    const now2 = Date.now();
+    const bannedNow = [...bans.values()].filter(u => u > now2).length;
+    const kickedStored = flags.filter(f => f.kicked).length;
+    return json(res, 200, { today: d.flags || {}, kicksToday: d.kicks || 0, bannedNow, kickedStored, total: flags.length, days: FLAG_DAYS, items });
   }
   if (p === "/admin/api/settings" && req.method === "GET") return json(res, 200, publicSettings());
   if (p === "/admin/api/settings" && req.method === "POST") {
