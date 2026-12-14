@@ -40,7 +40,8 @@ const DEFAULTS = {
   notice: "",           // banner shown on the landing page
   open: true,           // false = maintenance, new joins refused
   noRematch: true,
-  diverseRooms: true,   // prefer rooms with no one from the same country; fall back to mixed rooms
+  diverseRooms: true,
+  maxSameCountry: 1,    // with diverseRooms: most people from one country in a room (lone waiters past 30s excepted)   // prefer rooms with no one from the same country; fall back to mixed rooms
   moderation: true,
   aiModeration: true,   // Claude checks each message for sexual, abusive or harassing content (needs a Claude key)     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
@@ -184,7 +185,7 @@ function leave(c) {
   if (!room) return;
   room.delete(c);
   for (const o of room) send(o, { t: "left", id: c.id, members: members(room) });
-  if (!room.size) rooms.delete(c.room);
+  if (!room.size) rooms.delete(c.room); else markLonely(room, Date.now());
   c.room = null;
 }
 function resume(c, r) {
@@ -194,7 +195,7 @@ function resume(c, r) {
   for (const o of room) if (o.id === r.id && o !== c) { room.delete(o); try { o.ws.terminate(); } catch {} }
   if (room.size >= settings.roomSize) return false;
   rooms.set(r.room, room);
-  c.id = r.id; c.room = r.room; room.add(c);
+  c.id = r.id; c.room = r.room; room.add(c); markLonely(room, Date.now());
   send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
   return true;
@@ -216,22 +217,55 @@ function join(c, avoid) {
   bump(had ? "skips" : "joins");
   if (had) stats.total.joins += 0;
   const d = today(); d.langs[c.lang] = (d.langs[c.lang] || 0) + 1; if (c.cc) { d.countries ||= {}; d.countries[c.cc] = (d.countries[c.cc] || 0) + 1; }
-  let best = null, bestSame = 0;
-  const met = recent(c, now);
+  placeInto(c, pickRoom(c, avoid, now));
+}
+
+/* Room choice. Rules, in order:
+   1. never a full room, the room just skipped, or (noRematch) anyone met in the last 10 minutes;
+   2. (diverseRooms) at most maxSameCountry people from my country in the room. Past RELAX_MS of
+      waiting alone, the cap is lifted for that person (and their room takes anyone), so nobody waits forever;
+   3. best: fewest people from my country, then most countries in the room, then the fullest.
+   No room fits: a new one. */
+const RELAX_MS = 30000;
+function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > RELAX_MS; }
+function pickRoom(c, avoid, now, relaxed) {
+  const met = recent(c, now), diverse = settings.diverseRooms !== false, cap = settings.maxSameCountry || 1;
+  let best = null, bs = null;
   for (const [id, room] of rooms) {
-    if (id === avoid || room.size >= settings.roomSize) continue;
-    if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue; // don't put people back with someone they just left
-    // diverse: fewest people from my country first, then the fullest room
-    const same = settings.diverseRooms !== false && c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
-    if (!best || same < bestSame || (same === bestSame && room.size > rooms.get(best).size)) { best = id; bestSame = same; }
+    if (id === avoid || room.size >= settings.roomSize || room.has(c)) continue;
+    if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
+    const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
+    if (diverse && same >= cap && !relaxed && !lonely(room, now)) continue;
+    const kinds = new Set([...room].map(o => o.cc || "?")).size;
+    const score = diverse ? [same, -kinds, -room.size] : [0, 0, -room.size];
+    if (!bs || score[0] < bs[0] || (score[0] === bs[0] && (score[1] < bs[1] || (score[1] === bs[1] && score[2] < bs[2])))) { best = id; bs = score; }
   }
+  return best;
+}
+function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; else delete room.lonelySince; }
+function placeInto(c, best, moved) {
+  const now = Date.now();
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) rooms.set(id, new Set());
   const room = rooms.get(id);
-  room.add(c); c.room = id;
-  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize });
+  room.add(c); c.room = id; markLonely(room, now);
+  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved });
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
 }
+// Every 5s: someone waiting alone is moved into a room that fits them, so two lone people
+// in separate rooms meet instead of both waiting.
+setInterval(() => {
+  if (!settings.open) return;
+  const now = Date.now();
+  for (const [id, room] of [...rooms]) {
+    if (room.size !== 1 || !rooms.has(id)) continue;
+    const c = [...room][0];
+    const to = pickRoom(c, id, now, lonely(room, now));
+    if (!to || rooms.get(to).size < 1) continue;
+    room.delete(c); rooms.delete(id); c.room = null;
+    placeInto(c, to, true);
+  }
+}, 5000);
 
 
 const AI_CATS = ["sexual", "harassment", "hate", "threat", "minor"];
@@ -423,6 +457,7 @@ async function admin(req, res, p) {
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
+    if (Number.isInteger(b.maxSameCountry) && b.maxSameCountry >= 1 && b.maxSameCountry <= 8) n.maxSameCountry = b.maxSameCountry;
     if (typeof b.moderation === "boolean") n.moderation = b.moderation;
     if (typeof b.aiModeration === "boolean") n.aiModeration = b.aiModeration;
     if (n.libreUrl) libreCodes = null;
