@@ -41,7 +41,9 @@ const DEFAULTS = {
   open: true,           // false = maintenance, new joins refused
   noRematch: true,
   diverseRooms: true,
-  maxSameCountry: 1,    // with diverseRooms: most people from one country in a room (lone waiters past 30s excepted)   // prefer rooms with no one from the same country; fall back to mixed rooms
+  maxSameCountry: 1,
+  kickAfter: 3,         // blocked messages before a user is removed (0 = never)
+  kickMinutes: 10,      // how long a removed user cannot join    // with diverseRooms: most people from one country in a room (lone waiters past 30s excepted)   // prefer rooms with no one from the same country; fall back to mixed rooms
   moderation: true,
   aiModeration: true,   // Claude checks each message for sexual, abusive or harassing content (needs a Claude key)     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
@@ -209,6 +211,7 @@ function recent(c, now) {
 }
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
+  { const u = bannedUntil(c); if (u) { leave(c); return send(c, { t: "banned", until: u }); } }
   const had = c.room;
   const now = Date.now();
   const prev = rooms.get(c.room);
@@ -226,6 +229,23 @@ function join(c, avoid) {
       waiting alone, the cap is lifted for that person (and their room takes anyone), so nobody waits forever;
    3. best: fewest people from my country, then most countries in the room, then the fullest.
    No room fits: a new one. */
+/* strikes and bans, by IP so a reload doesn't reset them (forgotten after 30 minutes quiet) */
+const strikeMap = new Map(), bans = new Map();
+function strikesOf(ip) { const s = strikeMap.get(ip); return s && Date.now() - s.at < 30 * 60000 ? s.n : 0; }
+function strike(c) {
+  c.strikes = strikesOf(c.ip) + 1; strikeMap.set(c.ip, { n: c.strikes, at: Date.now() });
+  const lim = settings.kickAfter ?? 3;
+  if (lim > 0 && c.strikes >= lim) {
+    const until = Date.now() + (settings.kickMinutes || 10) * 60000;
+    bans.set(c.ip, until); strikeMap.delete(c.ip); c.strikes = 0;
+    const d = today(); d.kicks = (d.kicks || 0) + 1;
+    leave(c); send(c, { t: "banned", until, kicked: true });
+    return true;
+  }
+  return false;
+}
+function bannedUntil(c) { const u = bans.get(c.ip); if (u && u > Date.now()) return u; if (u) bans.delete(c.ip); return 0; }
+setInterval(() => { const n = Date.now(); for (const [k, u] of bans) if (u < n) bans.delete(k); for (const [k, v] of strikeMap) if (n - v.at > 30 * 60000) strikeMap.delete(k); }, 60000);
 const RELAX_MS = 30000;
 function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > RELAX_MS; }
 function pickRoom(c, avoid, now, relaxed) {
@@ -318,22 +338,24 @@ async function onMessage(c, text) {
     const hit = detectContact(text, c.digits.map(x => x.d).join(""));
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
     if (hit) {
-      c.strikes = (c.strikes || 0) + 1;
-      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: c.strikes, others: room.size - 1 });
+      const st = strikesOf(c.ip) + 1;
+      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: st, others: room.size - 1, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
       flagsDirty = true;
       const d = today(); d.flags ||= {}; d.flags[hit.kind] = (d.flags[hit.kind] || 0) + 1;
-      return send(c, { t: "blocked", kind: hit.kind });
+      send(c, { t: "blocked", kind: hit.kind, left: Math.max(0, (settings.kickAfter ?? 3) - st) });
+      strike(c); return;
     }
   }
   {
     room.recent ||= [];
     const hit = await aiModerate(text, room.recent);
     if (hit) {
-      c.strikes = (c.strikes || 0) + 1;
-      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: hit.match, text, strikes: c.strikes, others: room.size - 1, ai: true });
+      const st = strikesOf(c.ip) + 1;
+      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: hit.match, text, strikes: st, others: room.size - 1, ai: true, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
       flagsDirty = true;
       const d = today(); d.flags ||= {}; d.flags[hit.kind] = (d.flags[hit.kind] || 0) + 1;
-      return send(c, { t: "blocked", kind: hit.kind });
+      send(c, { t: "blocked", kind: hit.kind, left: Math.max(0, (settings.kickAfter ?? 3) - st) });
+      strike(c); return;
     }
     if (!rooms.get(c.room)) return;
     room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
@@ -395,7 +417,7 @@ const body = req => new Promise((ok, no) => {
   let s = ""; req.on("data", d => { s += d; if (s.length > 20000) { req.destroy(); no(new Error("big")); } });
   req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { no(e); } });
 });
-const ipOf = req => (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+const ipOf = req => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim().replace(/^::ffff:/, "");
 
 function statsPayload() {
   const d = today(), yk = dayKey(Date.now() - 864e5), y = stats.days[yk] || {};
@@ -431,9 +453,10 @@ async function admin(req, res, p) {
   if (p === "/admin/api/flags") {
     pruneFlags(); const d = today(); const items = flags.slice(-300).reverse();
     // Arabic translation for the admin, done once per message and kept with it
-    const need = items.filter(f => f.lang !== "ar" && f.ar === undefined).slice(0, 25);
+    const need = items.filter(f => f.ar === undefined && (!f.arTry || Date.now() - f.arTry > 60000)).slice(0, 25);
     await Promise.all(need.map(f => Promise.race([
-      translate(f.text, f.lang, "ar").then(t => { f.ar = t; flagsDirty = true; }).catch(() => {}),
+      (f.arTry = Date.now(), translate(f.text, f.lang === "ar" ? "en" : f.lang, "ar", "claude").catch(() => translate(f.text, f.lang === "ar" ? "en" : f.lang, "ar")))
+        .then(t => { f.ar = t; flagsDirty = true; }).catch(e => { f.arErr = String(e.message).slice(0, 60); }),
       new Promise(r => setTimeout(r, 6000)),
     ])));
     return json(res, 200, { today: d.flags || {}, total: flags.length, days: FLAG_DAYS, items });
@@ -456,6 +479,8 @@ async function admin(req, res, p) {
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
+    if (Number.isInteger(b.kickAfter) && b.kickAfter >= 0 && b.kickAfter <= 50) n.kickAfter = b.kickAfter;
+    if (Number.isInteger(b.kickMinutes) && b.kickMinutes >= 1 && b.kickMinutes <= 1440) n.kickMinutes = b.kickMinutes;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
     if (Number.isInteger(b.maxSameCountry) && b.maxSameCountry >= 1 && b.maxSameCountry <= 8) n.maxSameCountry = b.maxSameCountry;
     if (typeof b.moderation === "boolean") n.moderation = b.moderation;
@@ -507,11 +532,12 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
 function countryOf(req) {
-  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim().replace(/^::ffff:/, "");
+  const ip = ipOf(req);
   try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
 }
 wss.on("connection", (ws, req) => {
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), room: null, stamps: [], alive: true };
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), room: null, stamps: [], alive: true };
+  c.strikes = strikesOf(c.ip);
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
   const h = hourOf(); if (clients.size > d.online[h]) d.online[h] = clients.size;
