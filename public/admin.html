@@ -340,7 +340,7 @@ async function loadFlags(){
   chip("__kicked",L("انطردوا اليوم"),FL.kicksToday||0);
   Object.entries(FL.today).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>chip(k,kName(k),v));
   $("#modInfo").textContent=L("رسائل فيها بيانات تواصل أو محتوى جنسي أو إساءة أو تحرش. انمنعت وما وصلت للطرف الثاني.")+" "+L("تنحفظ")+" "+FL.days+" "+L("يوم")+" · "+FL.total+" "+L("محفوظة")+" · "+L("ممنوعين من الدخول الحين")+": "+(FL.bannedNow||0);
-  const sel=$("#modFilter"),cur=sel.value;const kinds=[...new Set([...Object.keys(FL.today),...FL.items.map(i=>i.kind)])];if(cur==="__kicked")kinds.unshift("__kicked");
+  const sel=$("#modFilter"),cur=sel.value;const kinds=[...new Set([...Object.keys(FL.today),...FL.items.map(i=>i.kind)])];kinds.unshift("__kicked");
   sel.textContent="";const o0=h("option",null,L("كل الأنواع"));o0.value="";sel.append(o0);kinds.forEach(k=>{const o=h("option",null,kName(k));o.value=k;sel.append(o)});sel.value=kinds.includes(cur)?cur:"";
   renderFlags();
 }
