@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Babel - one-shot setup on an Ubuntu DigitalOcean droplet
-# Usage:  sudo DOMAIN=chat.example.com API_KEY=sk-ant-xxx bash deploy.sh
+# Usage:  sudo DOMAIN=chat.example.com bash deploy.sh
+#   Translation is free and local: LibreTranslate runs in Docker on this droplet (needs ~4 GB RAM).
+#   API_KEY optional: only for TRANSLATOR=claude in /opt/babel/.env
 #   DOMAIN  optional. With it: Nginx on 80/443 + free SSL. Without it: Nginx on port 8080.
 #   EMAIL   optional, for the SSL certificate notices.
 set -euo pipefail
@@ -20,13 +22,34 @@ fi
 command -v nginx >/dev/null || apt-get install -y nginx
 command -v pm2 >/dev/null || npm i -g pm2
 
+echo "==> LibreTranslate (local, free)"
+LT_BASE="ar,en,es,fr,tr,ur,hi,id,pt,de,ru,ja,ko"
+if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh; fi
+lt_run() {
+  docker rm -f libretranslate >/dev/null 2>&1 || true
+  docker run -d --name libretranslate --restart unless-stopped \
+    -p 127.0.0.1:5000:5000 -v lt-models:/home/libretranslate/.local \
+    -e LT_LOAD_ONLY="$1" -e LT_UPDATE_MODELS=true -e LT_CHAR_LIMIT=500 \
+    libretranslate/libretranslate:latest >/dev/null
+}
+if ! docker ps -a --format '{{.Names}}' | grep -qx libretranslate; then
+  # newer images call Chinese zh-Hans, older ones zh
+  lt_run "$LT_BASE,zh-Hans"; sleep 25
+  if [ "$(docker inspect -f '{{.State.Running}}' libretranslate)" != "true" ] || docker logs libretranslate 2>&1 | grep -qi "not supported\|unsupported\|invalid"; then
+    echo "   retrying with zh"; lt_run "$LT_BASE,zh"
+  fi
+  echo "   first start downloads language models; translations work after a few minutes"
+else
+  docker start libretranslate >/dev/null
+fi
+
 echo "==> App files -> $APP_DIR"
 mkdir -p "$APP_DIR"
 cp -r "$SRC"/server.js "$SRC"/package.json "$SRC"/package-lock.json "$SRC"/public "$APP_DIR"/
 cd "$APP_DIR"
 npm ci --omit=dev
 if [ ! -f .env ]; then
-  printf "PORT=%s\nANTHROPIC_API_KEY=%s\nTRANSLATE_MODEL=claude-haiku-5-5\n" "$PORT" "${API_KEY:-}" > .env
+  printf "PORT=%s\nTRANSLATOR=libre\nLIBRE_URL=http://127.0.0.1:5000\nANTHROPIC_API_KEY=%s\nTRANSLATE_MODEL=claude-haiku-5-5\n" "$PORT" "${API_KEY:-}" > .env
   chmod 600 .env
 fi
 [ -n "${API_KEY:-}" ] && sed -i "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${API_KEY}|" .env
