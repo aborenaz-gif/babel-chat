@@ -448,8 +448,10 @@ async function claudeCombo(text, from, targets, context, check) {
   if (!r.ok) throw new Error("combo_" + r.status);
   const j = await r.json();
   const raw = (j.content || []).map(c => c.text || "").join("").trim();
-  const head = raw.split("\n")[0].trim(), bm = /^BLOCK\s+(\w+)/i.exec(head);
-  if (!bm && !/^OK\b/i.test(head) && !/^<[a-z]{2}>/i.test(head)) throw new Error("combo_format");   // the model sometimes skips "OK" and starts with the translations
+  // lenient: "BLOCK <cat>" anywhere near the top blocks; otherwise the language tags are the answer
+  const bm = /\bBLOCK\W+(sexual|harassment|hate|threat|minor)\b/i.exec(raw.slice(0, 80));
+  const anyTag = targets.some(l => raw.includes("<" + l + ">"));
+  if (!bm && targets.length && !anyTag) { console.error("combo_format", JSON.stringify(raw.slice(0, 120))); throw new Error("combo_format"); }
   const block = check && bm && AI_CATS.includes(bm[1].toLowerCase()) ? { kind: "ai_" + bm[1].toLowerCase(), match: "" } : false;
   const tr = {};
   if (!block) for (const l of targets) {
