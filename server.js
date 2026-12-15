@@ -91,6 +91,14 @@ function session(req) {
   const [exp, mac] = [m[1].slice(0, m[1].lastIndexOf(".")), m[1]];
   return sign(exp) === mac && Number(exp) > Date.now();
 }
+/* founder badge: a signed cookie for the whole site, given from the dashboard to one device at a time */
+function founderOf(req) {
+  const m = /(?:^|;\s*)sa_founder=([^;]+)/.exec(req.headers.cookie || "");
+  if (!m) return false;
+  const v = m[1].slice(0, m[1].lastIndexOf("."));
+  const [tag, exp, ver] = v.split(":");
+  return tag === "f" && sign(v) === m[1] && Number(exp) > Date.now() && Number(ver) === (settings.founderVer || 0);
+}
 const tries = new Map();
 function limited(ip) {
   const now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < 60000);
@@ -192,7 +200,7 @@ function arCity(city) {
   return "";
 }
 const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city) };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc, ...place(c) }));
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc, ...place(c), ...(c.founder ? { founder: true } : {}) }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -247,6 +255,7 @@ function strikesOf(ip) { const s = strikeMap.get(ip); return s && Date.now() - s
 function strike(c) {
   c.strikes = strikesOf(c.ip) + 1; strikeMap.set(c.ip, { n: c.strikes, at: Date.now() });
   const lim = settings.kickAfter ?? 3;
+  if (c.founder) return false;
   if (lim > 0 && c.strikes >= lim) {
     const until = Date.now() + (settings.kickMinutes || 10) * 60000;
     bans.set(c.ip, until); strikeMap.delete(c.ip); c.strikes = 0;
@@ -373,7 +382,7 @@ async function onMessage(c, text) {
     room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   }
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, ...place(c), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, ...place(c), ...(c.founder ? { founder: true } : {}), text, at: now };
   for (const o of room) send(o, m);
   const targets = new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang));
   await Promise.all([...targets].map(async lang => {
@@ -459,6 +468,15 @@ async function admin(req, res, p) {
   }
   if (p === "/admin/api/logout") return json(res, 200, { ok: true }, { "set-cookie": "babel_admin=; Path=/admin; Max-Age=0" });
   if (!session(req)) return json(res, 401, { error: "login" });
+  if (p === "/admin/api/founder") {
+    if (req.method === "POST") {
+      const tok = sign(`f:${Date.now() + 365 * 864e5}:${settings.founderVer || 0}`);
+      return json(res, 200, { ok: true, active: true }, { "set-cookie": `sa_founder=${tok}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=31536000` });
+    }
+    if (req.method === "DELETE") return json(res, 200, { ok: true, active: false }, { "set-cookie": "sa_founder=; Path=/; Max-Age=0" });
+    if (req.method === "PUT") { settings.founderVer = (settings.founderVer || 0) + 1; saveSettings(); return json(res, 200, { ok: true, active: false }, { "set-cookie": "sa_founder=; Path=/; Max-Age=0" }); }
+    return json(res, 200, { active: founderOf(req) });
+  }
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
   if (p === "/admin/api/server") return json(res, 200, serverPayload());
@@ -553,7 +571,7 @@ function countryOf(req) {
 }
 function cityOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 ? String(g.city).slice(0, 40) : ""; } catch { return ""; } }
 wss.on("connection", (ws, req) => {
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), room: null, stamps: [], alive: true };
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
   c.strikes = strikesOf(c.ip);
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
