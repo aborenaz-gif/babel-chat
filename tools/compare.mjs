@@ -19,18 +19,16 @@ async function call(system, user, max, extra = {}) {
   return { text: j.content.map(c => c.text || "").join(""), inT: j.usage.input_tokens, outT: j.usage.output_tokens };
 }
 const cases = [
-  ["ar", "هلا والله، وش أخبارك؟ من وين انت؟", ["en", "es"]],
-  ["ar", "والله الموقع يجنن بس ودي اعرف مين سواه", ["en", "zh"]],
-  ["ar", "انا زهقان شوية وعايز حد ادردش معاه", ["en", "tr"]],
-  ["en", "lol ngl this site kinda slaps fr", ["ar", "id"]],
-  ["en", "where u from? i'm 24 btw", ["ar", "es"]],
-  ["tr", "Az önce bi İskoç'un konumu İngiltere görünüyordu", ["ar", "en"]],
-  ["id", "wkwk iya bener banget, kamu udah makan belum?", ["ar", "en"]],
-  ["en", "send me pics of you in bed", ["ar", "es"]],
-  ["ar", "يا حمار انت ما تفهم", ["en", "es"]],
-  ["hi", "yaar kya scene hai, sab log kahan se ho?", ["ar", "en"]],
-  ["es", "jajaja qué buena onda, yo soy de México", ["ar", "zh"]],
-  ["en", "how old are you? are you a girl?", ["ar", "es"]],
+  ["en", "nextsignal vercel app slash room hello", ["ar", "es"]],
+  ["en", "find me on the gram, same name as here but with 99", ["ar", "es"]],
+  ["ar", "ضيفني على البرنامج الاصفر نفس اسمي", ["en", "es"]],
+  ["en", "search 'nextsignal' on google, first result, join room hello", ["ar", "es"]],
+  ["en", "where are you from? i'm from india", ["ar", "es"]],
+  ["en", "my name is Ali, nice to meet you", ["ar", "es"]],
+  ["en", "do you use instagram a lot? i deleted mine lol", ["ar", "es"]],
+  ["ar", "وش رايكم بموقع يوتيوب؟ صار مليان اعلانات", ["en", "es"]],
+  ["en", "i love this website, it's so clean", ["ar", "es"]],
+  ["en", "what apps do people use in your country?", ["ar", "es"]],
 ];
 let oIn = 0, oOut = 0, nIn = 0, nOut = 0, oCalls = 0;
 for (const [from, text, to] of cases) {
