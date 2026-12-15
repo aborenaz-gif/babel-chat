@@ -2,6 +2,18 @@
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
+// ISO 3166-2 subdivision names (US-TX -> Texas), and the UK's home nations shown as their own place
+const REGIONS = JSON.parse(readFileSync(new URL("./lib/regions.json", import.meta.url), "utf8"));
+const NATIONS = { ENG: "gb-eng", SCT: "gb-sct", WLS: "gb-wls", NIR: "gb-nir" };
+const shortRegion = n => String(n || "").replace(/\s+(Province|Region|Governorate|State|Prefecture|District|Oblast|County|Department|Voivodeship)$/i, "").trim().slice(0, 40);
+function geoOf(req) {
+  try { const g = geoip.lookup(ipOf(req)); if (!g) return {};
+    const nation = g.country === "GB" ? NATIONS[g.region] || "" : "";
+    const region = !nation && g.region ? shortRegion(REGIONS[g.country + "-" + g.region]) : "";
+    return { nation, region };
+  } catch { return {}; }
+}
+const dcc = c => c.nation || c.cc;   // what people see: Scotland rather than the UK
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -238,8 +250,8 @@ function arCity(city) {
     .then(t => { cityAr[city] = String(t || "").replace(/[.!؟?]+$/, "").trim().slice(0, 40); citiesDirty = true; }).catch(() => { delete cityAr[city]; });
   return "";
 }
-const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city) };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: c.cc, ...place(c), ...(c.founder ? { founder: true } : {}) }));
+const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city), region: c.region || "", regionAr: arCity(c.region) };
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...(c.founder ? { founder: true } : {}) }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -449,7 +461,7 @@ async function onMessage(c, text) {
     room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   }
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: c.cc, ...place(c), ...(c.founder ? { founder: true } : {}), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...(c.founder ? { founder: true } : {}), text, at: now };
   for (const o of room) send(o, m);
   const targets = new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang));
   await Promise.all([...targets].map(async lang => {
@@ -678,7 +690,7 @@ function countryOf(req) {
 }
 function cityOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 ? String(g.city).slice(0, 40) : ""; } catch { return ""; } }
 wss.on("connection", (ws, req) => {
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), ...geoOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
   c.strikes = strikesOf(c.ip);
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
@@ -693,14 +705,14 @@ wss.on("connection", (ws, req) => {
       // the device's time zone name (Asia/Riyadh, Asia/Kuwait...) names a country; a VPN or
       // iCloud Private Relay changes the IP but not the clock, so when the two disagree the zone wins
       c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)];
-      if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; }
+      if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; }
     }
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) join(c, m.skip ? c.room : null); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
     else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
-    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; } } seen(c); }
+    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "retr" && Array.isArray(m.items)) {
@@ -726,7 +738,7 @@ setInterval(bcastOnline, 30000);
 let lastTick = 0;
 function ticker(c) {
   if (!c.cc || Date.now() - lastTick < 4000) return; lastTick = Date.now();
-  for (const o of clients) if (o !== c && (!o.room || o.room !== c.room)) send(o, { t: "tick", cc: c.cc });
+  for (const o of clients) if (o !== c && (!o.room || o.room !== c.room)) send(o, { t: "tick", cc: dcc(c) });
 }
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 setInterval(libreLangs, 5 * 60000); libreLangs();
