@@ -735,9 +735,11 @@ const server = http.createServer(async (req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": file.endsWith(".html") ? "no-cache" : "public, max-age=86400", "x-content-type-options": "nosniff", ...(file.endsWith("admin.html") ? { "x-frame-options": "DENY", "x-robots-tag": "noindex" } : {}) });
-    res.end(data);
+    // pages name their scripts and styles with this build's stamp, so a new deploy is never served from an old cached file
+    res.end(file.endsWith(".html") ? data.toString("utf8").replace(/((?:src|href)="\/[\w\/.-]+\.(?:js|css))"/g, `$1?v=${BUILD}"`) : data);
   });
 });
+const BUILD = Date.now().toString(36);
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
 function countryOf(req) {
