@@ -449,7 +449,7 @@ async function claudeCombo(text, from, targets, context, check) {
   const j = await r.json();
   const raw = (j.content || []).map(c => c.text || "").join("").trim();
   const head = raw.split("\n")[0].trim(), bm = /^BLOCK\s+(\w+)/i.exec(head);
-  if (!bm && !/^OK\b/i.test(head)) throw new Error("combo_format");
+  if (!bm && !/^OK\b/i.test(head) && !/^<[a-z]{2}>/i.test(head)) throw new Error("combo_format");   // the model sometimes skips "OK" and starts with the translations
   const block = check && bm && AI_CATS.includes(bm[1].toLowerCase()) ? { kind: "ai_" + bm[1].toLowerCase(), match: "" } : false;
   const tr = {};
   if (!block) for (const l of targets) {
