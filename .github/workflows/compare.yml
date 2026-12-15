@@ -1,0 +1,25 @@
+name: Compare translation
+on:
+  push:
+    branches: [compare]
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          source: "server.js,tools/compare.mjs"
+          target: "/tmp/cmp"
+      - uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          command_timeout: 10m
+          script: |
+            cd /tmp/cmp && node tools/compare.mjs /opt/babel/server.js /tmp/cmp/server.js
+            rm -rf /tmp/cmp
