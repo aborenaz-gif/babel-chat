@@ -75,7 +75,29 @@ function today() {
   const k = dayKey();
   return (stats.days[k] ||= { msgs: 0, tr: 0, trFail: 0, joins: 0, skips: 0, peak: 0, latSum: 0, latN: 0, langs: {}, pairs: {}, hours: Array(24).fill(0), online: Array(24).fill(0) });
 }
-const bump = (f, n = 1) => { today()[f] += n; if (f in stats.total) stats.total[f] += n; };
+const bump = (f, n = 1) => { today()[f] += n; if (f in stats.total) stats.total[f] += n; if (f === "tr") { pulse().tr += n; if (dayCache) dayCache.translated += n; } };
+
+/* last 24 hours, shown to visitors: people (by a random visit ID their browser keeps), countries,
+   translated messages. Kept as hourly buckets; nothing in them identifies anyone. */
+let live = readJSON("live24.json", {});   // "YYYY-MM-DDTHH" -> { v:[visit ids], cc:{cc:1}, tr:n }
+const hourKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 13);
+function pulse() { const k = hourKey(); if (!live[k]) live[k] = { v: [], cc: {}, tr: 0 }; return live[k]; }
+function pruneLive() { const cut = hourKey(Date.now() - 24 * 3600e3); for (const k of Object.keys(live)) if (k < cut) delete live[k]; }
+function seen(c) {
+  if (!c.vid) return; const b = pulse();
+  if (!b._set) b._set = new Set(b.v);
+  if (!b._set.has(c.vid)) { b._set.add(c.vid); b.v.push(c.vid); dayCache = null; }
+  if (c.cc && !b.cc[c.cc]) { b.cc[c.cc] = 1; dayCache = null; }
+  bcastOnline();
+}
+let dayCache = null, dayAt = 0;
+function last24() {
+  if (dayCache && Date.now() - dayAt < 15000) return dayCache;
+  pruneLive(); const v = new Set(), cc = new Set(); let tr = 0;
+  for (const b of Object.values(live)) { b.v.forEach(x => v.add(x)); Object.keys(b.cc).forEach(x => cc.add(x)); tr += b.tr; }
+  dayCache = { people: v.size, countries: cc.size, translated: tr }; dayAt = Date.now(); return dayCache;
+}
+setInterval(() => { pruneLive(); writeJSON("live24.json", Object.fromEntries(Object.entries(live).map(([k, b]) => [k, { v: b.v, cc: b.cc, tr: b.tr }]))); }, 60000);
 setInterval(() => {
   const keys = Object.keys(stats.days).sort();
   while (keys.length > 60) delete stats.days[keys.shift()];
@@ -330,6 +352,7 @@ function pickRoom(c, avoid, now, relaxed) {
 function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; else delete room.lonelySince; }
 function placeInto(c, best, moved) {
   const now = Date.now();
+  if (!moved) ticker(c);
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) rooms.set(id, new Set());
   const room = rooms.get(id);
@@ -660,7 +683,7 @@ wss.on("connection", (ws, req) => {
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
   const h = hourOf(); if (clients.size > d.online[h]) d.online[h] = clients.size;
-  send(c, { t: "hello", online: clients.size, ...clientConfig() });
+  send(c, { t: "hello", online: clients.size, day: last24(), ...clientConfig() });
   bcastOnline();
   ws.on("pong", () => (c.alive = true));
   ws.on("message", raw => {
@@ -672,10 +695,12 @@ wss.on("connection", (ws, req) => {
       c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)];
       if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; }
     }
+    if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) join(c, m.skip ? c.room : null); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
     else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
+    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "retr" && Array.isArray(m.items)) {
@@ -695,7 +720,14 @@ wss.on("connection", (ws, req) => {
 });
 
 let onlineTimer = null;
-function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; for (const c of clients) send(c, { t: "online", n: clients.size }); }, 1000); }
+function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; const d = last24(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d }); }, 1000); }
+setInterval(bcastOnline, 30000);
+/* "someone from Brazil just joined" for people on the home page; at most one every 4 seconds */
+let lastTick = 0;
+function ticker(c) {
+  if (!c.cc || Date.now() - lastTick < 4000) return; lastTick = Date.now();
+  for (const o of clients) if (!o.room && o !== c) send(o, { t: "tick", cc: c.cc });
+}
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 setInterval(libreLangs, 5 * 60000); libreLangs();
 let shuttingDown = false;
