@@ -3,8 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>StrangersAbroad - talk to strangers in any language</title>
-<meta name="description" content="One tap and you're in an anonymous text room with strangers from around the world. Write in your language, read theirs translated live.">
+<title>StrangersAbroad - chat across languages with live translation</title>
+<meta name="description" content="Text chat with people from around the world, translated live. Write in your language, read theirs in yours. No sign-up, adults 18+.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="StrangersAbroad">
+<meta property="og:title" content="StrangersAbroad - chat across languages with live translation">
+<meta property="og:description" content="Text chat with people from around the world, translated live. Write in your language, read theirs in yours.">
+<meta property="og:url" content="https://3strangers.social/">
+<link rel="canonical" href="https://3strangers.social/">
 <meta name="theme-color" content="#fbf1dd">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,6 +39,7 @@ button{cursor:pointer}
 .fl{width:20px;height:15px;border-radius:3px;object-fit:cover;vertical-align:-2px;box-shadow:0 0 0 1px #0002;flex:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .sys.warn{color:#b3261e;font-weight:600}
+.sys.good{color:#1a7f45;font-weight:600}
 @media(max-width:430px){#langBtn{display:none}}
 </style>
 </head>
@@ -98,7 +105,7 @@ h2.rot{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.3;font-weight:700;c
 .writes{font-size:14px;color:var(--mut);display:flex;gap:6px;align-items:center;background:none;border:0;padding:6px 10px;border-radius:10px}
 .writes b{color:var(--ink);display:inline-flex;gap:6px;align-items:center;text-decoration:underline;text-underline-offset:3px}
 .legal{font-size:11.5px;color:var(--mut);margin:0;max-width:44ch}
-@media(max-width:700px){footer{display:none}}
+body.inchat footer{display:none}
 footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 </style>
 <main id="land">
@@ -146,9 +153,12 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
 @keyframes pulse{50%{opacity:.45}}
 .typing{font-size:12px;line-height:1;color:var(--mut);padding:0 16px;height:24px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:6px;overflow:hidden}
 .tflags{display:inline-flex;gap:4px}.tflags .fl{width:18px;height:13px;border-radius:3px}
-.bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
 #skip{background:transparent;border:1px solid var(--line)}
+#repBtn{width:46px;padding:0;background:transparent;border:1px solid var(--line);color:#c0392b;display:flex;align-items:center;justify-content:center}
+#repBtn svg{width:20px;height:20px}
+.pp{cursor:pointer}
 #send{width:46px;padding:0;background:var(--ink);color:var(--bg);border:0;display:flex;align-items:center;justify-content:center}
 #send svg{width:20px;height:20px}
 [dir=rtl] #send svg{transform:scaleX(-1)}
@@ -162,6 +172,7 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
   <div class="typing" id="typing"></div>
   <form class="bar" id="bar">
     <button type="button" id="skip">Skip</button>
+    <button type="button" id="repBtn" aria-label="Report or block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
     <input id="inp" maxlength="280" autocomplete="off" dir="auto" placeholder="Say something…">
     <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </form>
@@ -171,6 +182,18 @@ footer{text-align:center;font-size:12.5px;color:var(--mut);padding:14px 0 calc(1
 </div>
 
 <style>
+.dp{margin:6px 0 10px;font-size:14.5px;line-height:1.6}.dp.small{font-size:13px;color:var(--mut)}.dp.err{color:#c0392b;font-weight:600;min-height:0}.dp.err:empty{display:none}
+.fld{display:grid;gap:6px;font-size:13.5px;font-weight:600;margin:6px 0 10px}
+.fld select,.fld textarea{font:inherit;font-weight:400;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px}
+.cta1{width:100%;height:48px;border:0;border-radius:999px;background:var(--pri);color:#3b2f26;font:inherit;font-weight:700;font-size:16px;box-shadow:0 3px 0 #3b2f26;cursor:pointer}
+.cta1.red{background:#d9534f;color:#fff;box-shadow:0 3px 0 #7a2420}
+.cta2{height:44px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-weight:600;padding:0 16px;cursor:pointer}
+.rbtns{display:grid;gap:8px;margin-top:8px}.rbtns .cta2{width:100%}
+.who-pick,.why-pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.who-pick button,.why-pick button{min-height:40px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.who-pick button[aria-pressed=true],.why-pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.who-pick .fl{width:18px;height:13px}
+#foot nav{display:flex;gap:6px 16px;justify-content:center;flex-wrap:wrap;margin-bottom:4px}#foot a{color:var(--mut)}
 dialog{border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);padding:20px;max-width:min(520px,92vw);width:100%}
 dialog::backdrop{background:#3b2f2655;backdrop-filter:blur(2px)}
 dialog h2{margin:0 0 14px;font-size:18px}
@@ -179,14 +202,26 @@ dialog h2{margin:0 0 14px;font-size:18px}
 .langs button[aria-pressed=true]{border:2px solid #3b2f26;background:var(--pri);color:#3b2f26;font-weight:700}
 .close{margin-top:14px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;font-weight:600}
 </style>
+<dialog id="ageDlg" aria-labelledby="ageT"><h2 id="ageT"></h2><p id="ageP" class="dp"></p>
+  <div id="ageAsk"><label class="fld"><span id="ageYL"></span><select id="ageY"></select></label><p class="dp small" id="ageAgree"></p><p class="dp err" id="ageErr"></p>
+  <button class="cta1" id="ageGo" type="button"></button></div>
+  <div id="ageNo" hidden><p class="dp err" id="ageNoT"></p><p class="dp" id="ageNo2"></p></div>
+</dialog>
+<dialog id="repDlg" aria-labelledby="repT"><h2 id="repT"></h2>
+  <p class="dp small" id="repWhoL"></p><div class="who-pick" id="repWho"></div>
+  <p class="dp small" id="repWhyL"></p><div class="why-pick" id="repWhy"></div>
+  <label class="fld"><span id="repNoteL"></span><textarea id="repNote" maxlength="500" rows="2"></textarea></label>
+  <p class="dp small" id="repInfo"></p><p class="dp err" id="repErr"></p>
+  <div class="rbtns"><button class="cta1 red" id="repSend" type="button"></button><button class="cta2" id="blkSend" type="button"></button><button class="cta2" id="repCancel" type="button"></button></div>
+</dialog>
 <dialog id="dlg"><h2 id="dlgT"></h2><div class="langs" id="langs"></div><button class="close" id="dlgX" type="button"></button></dialog>
 
 <script>
 {
 const ALL=[["ar","العربية","sa"],["en","English","us"],["es","Español","mx"],["fr","Français","fr"],["tr","Türkçe","tr"],["ur","اردو","pk"],["hi","हिन्दी","in"],["id","Indonesia","id"],["pt","Português","br"],["de","Deutsch","de"],["ru","Русский","ru"],["zh","中文","cn"],["ja","日本語","jp"],["ko","한국어","kr"]];
 const LG=Object.fromEntries(ALL.map(x=>[x[0],{nat:x[1],cc:x[2]}]));
-const T={en:{live:"Live translation · {n} languages",rot:"They write {a}. You read {b}.",theirs:"THEIR SCREEN",yours:"YOUR SCREEN",arrow:"Translated live",tag:"Chat with strangers worldwide, translated live.",sub:"Anonymous. No sign-up.",start:"Start Chatting",writes:"I write in",legal:"18+ only. By tapping Start Chatting you confirm you are 18 or older. Be kind to the people on the other side. Sexual content, abuse, harassment and sharing phone numbers, emails, links or social accounts are not allowed: those messages are blocked and kept for safety review.",foot:"StrangersAbroad · be kind to the person on the other side.",pick:"Which language do you write in?",done:"Done",skip:"Skip",send:"Send",ph:"Say something…",you:"You",str:"Stranger",busy:"Translating…",tr:"Translated",online:"online",plus:"You + {n} strangers",plus1:"You + 1 stranger",youPlus:"You +",founder:"Founder",wait:"Looking for strangers…",joined:"You're in. Write in your language, they read it in theirs.",came:"A stranger joined",left:"A stranger left",fail:"Couldn't translate this one",slow:"Slow down a little",off:"Connection lost. Reconnecting…",upd:"Updating, back in a few seconds…",back:"You're back in the same chat ✓",rej:"A stranger is back",alone:"Waiting for others to join…",typing:"is typing…",typing2:"are typing…",closed:"We're down for maintenance. Back soon.",warnLeft:"{n} more and you'll be removed.",kicked:"You were removed for breaking the rules several times. You can come back in {m} min.",banned:"You can't join right now because of repeated rule breaks. Try again in {m} min.",blocked:"Not sent: sharing numbers, emails, links or social accounts isn't allowed here.",blockedAi:"Not sent: this message breaks the chat rules (sexual, abusive or harassing content)."},
-ar:{live:"ترجمة فورية · {n} لغة",rot:"هم يكتبون ب{a}، وأنت تقرأ ب{b}.",theirs:"شاشتهم",yours:"شاشتك",arrow:"ترجمة فورية",tag:"دردش مع غرباء من كل العالم، بترجمة فورية.",sub:"مجهول. بدون تسجيل.",start:"ابدأ المحادثة",writes:"أكتب بلغة",legal:"للبالغين فقط (+18). بالضغط على ابدأ المحادثة تأكد إن عمرك 18 أو أكثر. خلك محترم مع اللي بالطرف الثاني. ممنوع المحتوى الجنسي والإساءة والتحرش ومشاركة الأرقام والإيميلات والروابط وحسابات التواصل: هالرسائل تنمنع وتنحفظ للمراجعة.",foot:"StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني.",pick:"بأي لغة تكتب؟",done:"تم",skip:"تخطّي",send:"إرسال",ph:"اكتب شي…",you:"أنت",str:"غريب",busy:"جاري الترجمة…",tr:"مترجم",online:"متصل",plus:"أنت + {n} غرباء",youPlus:"أنت +",founder:"مؤسس الموقع",wait:"ندوّر لك غرباء…",joined:"دخلت. اكتب بلغتك، وهم يقرؤونها بلغتهم.",came:"دخل غريب",left:"طلع غريب",fail:"ما قدرنا نترجم هذي الرسالة",slow:"شوي شوي",off:"انقطع الاتصال. نعيد الاتصال…",upd:"جاري التحديث، ثواني ونرجع…",back:"رجعت لنفس المحادثة ✓",rej:"رجع غريب",alone:"ننتظر أحد يدخل…",typing:"يكتب…",typing2:"يكتبون…",closed:"الموقع تحت الصيانة. نرجع قريب.",warnLeft:"باقي {n} وتنطرد من المحادثة.",kicked:"انطردت من المحادثة بسبب تكرار المخالفات. تقدر ترجع بعد {m} دقيقة.",banned:"ما تقدر تدخل الحين بسبب تكرار المخالفات. جرّب بعد {m} دقيقة.",blocked:"ما انرسلت: ممنوع مشاركة الأرقام أو الإيميلات أو الروابط أو حسابات التواصل.",blockedAi:"ما انرسلت: الرسالة مخالفة (محتوى جنسي أو مسيء أو تحرش)."}};
+const T={en:{live:"Live translation · {n} languages",rot:"They write {a}. You read {b}.",theirs:"THEIR SCREEN",yours:"YOUR SCREEN",arrow:"Translated live",tag:"Chat with people worldwide, translated live.",sub:"No sign-up. Adults 18+ only.",start:"Start Chatting",writes:"I write in",legal:"18+ only. By starting a chat you agree to the Terms of use and the Privacy policy. Be kind to the people on the other side. Sexual content, abuse, harassment and sharing phone numbers, emails, links or social accounts are not allowed: those messages are blocked and kept for safety review.",foot:"StrangersAbroad · be kind to the person on the other side.",pick:"Which language do you write in?",done:"Done",skip:"Skip",send:"Send",ph:"Say something…",you:"You",str:"Stranger",busy:"Translating…",tr:"Translated",online:"online",plus:"You + {n} strangers",plus1:"You + 1 stranger",youPlus:"You +",founder:"Founder",wait:"Looking for strangers…",joined:"You're in. Write in your language, they read it in theirs.",came:"A stranger joined",left:"A stranger left",fail:"Couldn't translate this one",slow:"Slow down a little",off:"Connection lost. Reconnecting…",upd:"Updating, back in a few seconds…",back:"You're back in the same chat ✓",rej:"A stranger is back",alone:"Waiting for others to join…",typing:"is typing…",typing2:"are typing…",closed:"We're down for maintenance. Back soon.",warnLeft:"{n} more and you'll be removed.",kicked:"You were removed for breaking the rules several times. You can come back in {m} min.",banned:"You can't join right now because of repeated rule breaks. Try again in {m} min.",blocked:"Not sent: sharing numbers, emails, links or social accounts isn't allowed here.",blockedAi:"Not sent: this message breaks the chat rules (sexual, abusive or harassing content).",terms:"Terms of use",privacy:"Privacy",privacyFull:"Privacy policy",contact:"Contact us",home:"Home",ageT:"How old are you?",ageP:"StrangersAbroad is for adults 18 and over. Pick the year you were born.",ageY:"Year of birth",ageGo:"Continue",ageAgree:"By continuing you agree to the {t} and the {p}.",ageNo:"Sorry, StrangersAbroad is only for people 18 and over.",ageNo2:"Come back when you are 18.",ageNeed:"Pick your year of birth first.",rep:"Report or block",repT:"Report or block",repWho:"Who?",repWhy:"What happened?",rSexual:"Sexual content",rHarassment:"Harassment or abuse",rSpam:"Spam or a scam",rMinor:"Seems to be under 18",rOther:"Something else",repNote:"Anything to add? (optional)",repSend:"Report",blkSend:"Block only",repCancel:"Cancel",repInfo:"Reporting sends us the reason and the last messages of this chat. Either way you leave this chat and won't be matched with this person again.",repDone:"Thanks, we'll review your report. You're in a new chat now.",blkDone:"Blocked. You won't be matched with them again. You're in a new chat now.",repNone:"No one else is here to report.",repPick:"Pick a reason first."},
+ar:{live:"ترجمة فورية · {n} لغة",rot:"هم يكتبون ب{a}، وأنت تقرأ ب{b}.",theirs:"شاشتهم",yours:"شاشتك",arrow:"ترجمة فورية",tag:"دردش مع ناس من كل العالم، بترجمة فورية.",sub:"بدون تسجيل. للبالغين 18+ فقط.",start:"ابدأ المحادثة",writes:"أكتب بلغة",legal:"للبالغين فقط (+18). ببدء المحادثة أنت توافق على شروط الاستخدام وسياسة الخصوصية. خلك محترم مع اللي بالطرف الثاني. ممنوع المحتوى الجنسي والإساءة والتحرش ومشاركة الأرقام والإيميلات والروابط وحسابات التواصل: هالرسائل تنمنع وتنحفظ للمراجعة.",foot:"StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني.",pick:"بأي لغة تكتب؟",done:"تم",skip:"تخطّي",send:"إرسال",ph:"اكتب شي…",you:"أنت",str:"غريب",busy:"جاري الترجمة…",tr:"مترجم",online:"متصل",plus:"أنت + {n} غرباء",youPlus:"أنت +",founder:"مؤسس الموقع",wait:"ندوّر لك غرباء…",joined:"دخلت. اكتب بلغتك، وهم يقرؤونها بلغتهم.",came:"دخل غريب",left:"طلع غريب",fail:"ما قدرنا نترجم هذي الرسالة",slow:"شوي شوي",off:"انقطع الاتصال. نعيد الاتصال…",upd:"جاري التحديث، ثواني ونرجع…",back:"رجعت لنفس المحادثة ✓",rej:"رجع غريب",alone:"ننتظر أحد يدخل…",typing:"يكتب…",typing2:"يكتبون…",closed:"الموقع تحت الصيانة. نرجع قريب.",warnLeft:"باقي {n} وتنطرد من المحادثة.",kicked:"انطردت من المحادثة بسبب تكرار المخالفات. تقدر ترجع بعد {m} دقيقة.",banned:"ما تقدر تدخل الحين بسبب تكرار المخالفات. جرّب بعد {m} دقيقة.",blocked:"ما انرسلت: ممنوع مشاركة الأرقام أو الإيميلات أو الروابط أو حسابات التواصل.",blockedAi:"ما انرسلت: الرسالة مخالفة (محتوى جنسي أو مسيء أو تحرش).",terms:"شروط الاستخدام",privacy:"الخصوصية",privacyFull:"سياسة الخصوصية",contact:"تواصل معنا",home:"الرئيسية",ageT:"كم عمرك؟",ageP:"StrangersAbroad للبالغين 18 سنة فأكثر. اختر سنة ميلادك.",ageY:"سنة الميلاد",ageGo:"متابعة",ageAgree:"بالمتابعة أنت توافق على {t} و{p}.",ageNo:"نعتذر، StrangersAbroad لمن عمره 18 سنة فأكثر فقط.",ageNo2:"ارجع لنا لما يصير عمرك 18.",ageNeed:"اختر سنة ميلادك أول.",rep:"إبلاغ أو حظر",repT:"إبلاغ أو حظر",repWho:"عن مين؟",repWhy:"وش صار؟",rSexual:"محتوى جنسي",rHarassment:"تحرش أو إساءة",rSpam:"سبام أو احتيال",rMinor:"يبدو قاصر (أقل من 18)",rOther:"سبب آخر",repNote:"تبي تضيف شي؟ (اختياري)",repSend:"إبلاغ",blkSend:"حظر فقط",repCancel:"إلغاء",repInfo:"البلاغ يرسل لنا السبب وآخر رسائل هذه المحادثة. وفي الحالتين تطلع من المحادثة وما يجمعك الموقع بهذا الشخص مرة ثانية.",repDone:"شكراً، راح نراجع البلاغ. دخلت محادثة جديدة.",blkDone:"تم الحظر، وما راح يجمعك الموقع فيه مرة ثانية. دخلت محادثة جديدة.",repNone:"ما فيه أحد غيرك تبلّغ عنه.",repPick:"اختر السبب أول."}};
 const LN={en:{ar:"Arabic",en:"English",es:"Spanish",fr:"French",tr:"Turkish",ur:"Urdu",hi:"Hindi",id:"Indonesian",pt:"Portuguese",de:"German",ru:"Russian",zh:"Chinese",ja:"Japanese",ko:"Korean"},ar:{ar:"العربية",en:"الإنجليزية",es:"الإسبانية",fr:"الفرنسية",tr:"التركية",ur:"الأردية",hi:"الهندية",id:"الإندونيسية",pt:"البرتغالية",de:"الألمانية",ru:"الروسية",zh:"الصينية",ja:"اليابانية",ko:"الكورية"}};
 const DEMO=[["ja","ar","はじめまして！どこから来ましたか？","أهلاً! من وين أنت؟"],["es","en","¿Alguien aquí juega fútbol?","Does anyone here play football?"],["ar","tr","وش أكثر أكلة تحبونها في بلدكم؟","Ülkenizde en sevdiğiniz yemek ne?"],["fr","ko","Quelqu’un parle plusieurs langues ici ?","여기 여러 언어 하는 사람 있어요?"],["tr","es","Çay mı kahve mi? Ben kesinlikle çay","¿Té o café? Yo, definitivamente té"],["en","ja","It's 3am here and I can't sleep lol","こっちは夜中の3時で眠れない笑"]];
 let di=0;
@@ -224,13 +259,13 @@ function tzLang(){let z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZon
 let lang=store.get("sa.lang")||tzLang()||(navigator.language||"en").slice(0,2);if(!LG[lang])lang="en";
 let uiLang=store.get("sa.ui")||(lang==="ar"?"ar":"en");
 let cfg={languages:ALL.map(x=>x[0]),maxLen:280,notice:"",open:true};
-let banUntil=0,ws=null,me=null,myRoom=null,restarting=false,mem=[],feed=[],tr=new Map(),inRoom=false,seats=new Map(),retry=0,typingT=0;
+let pendNote="",banUntil=0,ws=null,me=null,myRoom=null,restarting=false,mem=[],feed=[],tr=new Map(),inRoom=false,seats=new Map(),retry=0,typingT=0;
 const t=()=>T[uiLang];
 
 function applyUI(){
   const x=t();document.documentElement.lang=uiLang;document.documentElement.dir=uiLang==="ar"?"rtl":"ltr";
-  $("#tTag").textContent=x.tag;$("#tLive").textContent=x.live.replace("{n}",cfg.languages.length);$("#tArrow").textContent=x.arrow;demo();$("#tSub").textContent=x.sub;$("#start").textContent=x.start;$("#tLegal").textContent=x.legal;$("#foot").textContent=x.foot;
-  $("#skip").textContent=x.skip;$("#send").setAttribute("aria-label",x.send);$("#inp").placeholder=x.ph;$("#onL").textContent=x.online;
+  $("#tTag").textContent=x.tag;$("#tLive").textContent=x.live.replace("{n}",cfg.languages.length);$("#tArrow").textContent=x.arrow;demo();$("#tSub").textContent=x.sub;$("#start").textContent=x.start;$("#tLegal").textContent=x.legal;{const f=$("#foot");f.textContent="";const nav=document.createElement("nav");[["/terms",x.terms],["/privacy",x.privacy],["/contact",x.contact]].forEach(([u,s])=>{const a=document.createElement("a");a.href=u;a.textContent=s;nav.append(a)});f.append(nav,x.foot)}
+  $("#skip").textContent=x.skip;$("#repBtn").setAttribute("aria-label",x.rep);$("#repBtn").title=x.rep;$("#send").setAttribute("aria-label",x.send);$("#inp").placeholder=x.ph;$("#onL").textContent=x.online;
   $("#dlgT").textContent=x.pick;$("#dlgX").textContent=x.done;
   const lb=$("#langBtn");lb.textContent="";lb.append(fl(lang));const s=h("span","lt",LG[lang].nat);lb.append(s);
   const w=$("#writes");w.textContent=x.writes+" ";const b=h("b");b.append(fl(lang),LG[lang].nat);w.append(b);
@@ -272,13 +307,14 @@ function on(d){
   if(d.t==="joined"&&d.resumed){restarting=false;const quiet=feed.length&&feed[feed.length-1].k==="s"&&feed[feed.length-1].text===x.off;me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));if(quiet)feed.pop();else if(!d.silent)feed.push({k:"s",text:x.back});
     const items=feed.filter(m=>m.k==="m"&&m.from!==me&&m.lang!==lang&&(!tr.get(m.id)||tr.get(m.id).s==="busy")).slice(-20).map(m=>({id:m.id,text:m.text,from:m.lang}));
     if(items.length){items.forEach(i=>tr.set(i.id,{s:"busy"}));out({t:"retr",items})}}
-  else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));feed.push({k:"s",text:x.joined});if(mem.length<2)feed.push({k:"s",text:x.alone})}
+  else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",text:pendNote,ok:1});pendNote=""}feed.push({k:"s",text:x.joined});if(mem.length<2)feed.push({k:"s",text:x.alone})}
   else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",text:x.came,lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",text:x.left,lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="msg"){feed.push({k:"m",...d});if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
   else if(d.t==="slow"){feed.push({k:"s",text:x.slow})}
   else if(d.t==="blocked"){let m=String(d.kind).startsWith("ai_")?x.blockedAi:x.blocked;if(d.left>0)m+=" "+x.warnLeft.replace("{n}",d.left);feed.push({k:"s",text:m,warn:1})}
+  else if(d.t==="reported"||d.t==="blocked_user"){pendNote=d.t==="reported"?x.repDone:x.blkDone}
   else if(d.t==="banned"){banUntil=d.until;const mins=Math.max(1,Math.ceil((d.until-Date.now())/60000));feed.push({k:"s",text:(d.kicked?x.kicked:x.banned).replace("{m}",mins),warn:1});lockBan()}
   else if(d.t==="typing"){clearTimeout(typers.get(d.id));typers.set(d.id,setTimeout(()=>{typers.delete(d.id);drawTyping()},3500));drawTyping();return}
   else return;
@@ -293,11 +329,11 @@ function render(){saveSess();
   const others=mem.filter(m=>m.id!==me);
   if(!others.length)ppl.append(h("b",null,x.wait));
   else{const meM=mem.find(m=>m.id===me);if(meM&&meM.founder){const yb=h("b",null,x.youPlus.replace("+","").trim());ppl.append(yb,fBadge(),h("b",null,"+"))}else ppl.append(h("b",null,x.youPlus));
-    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc),whoName(m.id,m.lang,m.cc));if(m.founder)s.append(fBadge());ppl.append(s)})}
+    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.dataset.id=m.id;s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc),whoName(m.id,m.lang,m.cc));if(m.founder)s.append(fBadge());ppl.append(s)})}
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   const TRI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-3 7-6 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
   feed.forEach(m=>{
-    if(m.k==="s"){const s=h("div",m.warn?"sys warn":"sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
+    if(m.k==="s"){const s=h("div",m.warn?"sys warn":m.ok?"sys good":"sys",m.text);if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));
     const b=h("div","bub");
@@ -318,7 +354,37 @@ let maxVV=0;function fitVV(){if(!vv)return;document.documentElement.style.setPro
 if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
 $("#inp").addEventListener("focus",()=>{fitVV();setTimeout(fitVV,60);setTimeout(fitVV,350)});$("#inp").addEventListener("blur",()=>setTimeout(fitVV,60));
 const touch=matchMedia("(pointer:coarse)").matches;
-$("#start").onclick=()=>{if(!cfg.open)return;window.scrollTo(0,0);inRoom=true;document.documentElement.classList.add("inchat");document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});if(!touch)$("#inp").focus();fitVV()};
+function ageOk(){const a=store.get("sa.age");if(a==="18+")return true;return false}
+function ageBlocked(){const a=store.get("sa.age")||"";if(!a.startsWith("minor:"))return false;return Date.now()-Number(a.slice(6))<30*864e5}
+function openAge(){const x=t(),y=new Date().getFullYear(),s=$("#ageY");
+  $("#ageT").textContent=x.ageT;$("#ageP").textContent=x.ageP;$("#ageYL").textContent=x.ageY;$("#ageGo").textContent=x.ageGo;$("#ageErr").textContent="";
+  const ag=$("#ageAgree");ag.textContent="";const [a1,rest]=x.ageAgree.split("{t}");const [a2,a3]=rest.split("{p}");
+  const l1=document.createElement("a");l1.href="/terms";l1.target="_blank";l1.textContent=x.terms;const l2=document.createElement("a");l2.href="/privacy";l2.target="_blank";l2.textContent=x.privacyFull;ag.append(a1,l1,a2,l2,a3);
+  if(!s.options.length){const o0=document.createElement("option");o0.value="";o0.textContent="—";s.append(o0);for(let i=y;i>=y-100;i--){const o=document.createElement("option");o.value=i;o.textContent=i;s.append(o)}}
+  const no=ageBlocked();$("#ageAsk").hidden=no;$("#ageNo").hidden=!no;$("#ageNoT").textContent=x.ageNo;$("#ageNo2").textContent=x.ageNo2;
+  try{$("#ageDlg").showModal()}catch(e){$("#ageDlg").setAttribute("open","")}}
+$("#ageGo").onclick=()=>{const v=Number($("#ageY").value),y=new Date().getFullYear();if(!v){$("#ageErr").textContent=t().ageNeed;return}
+  if(y-v<18){store.set("sa.age","minor:"+Date.now());$("#ageAsk").hidden=true;$("#ageNo").hidden=false;return}
+  store.set("sa.age","18+");$("#ageDlg").close();$("#start").click()};
+$("#start").onclick=()=>{if(!cfg.open)return;if(!ageOk()){openAge();return}window.scrollTo(0,0);inRoom=true;document.documentElement.classList.add("inchat");document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;mem=[];feed=[];render();out({t:"join",lang});if(!touch)$("#inp").focus();fitVV()};
+let repWho=null,repWhy=null;
+function openReport(pre){const x=t(),others=mem.filter(m=>m.id!==me);
+  $("#repT").textContent=x.repT;$("#repWhoL").textContent=x.repWho;$("#repWhyL").textContent=x.repWhy;$("#repNoteL").textContent=x.repNote;$("#repInfo").textContent=x.repInfo;
+  $("#repSend").textContent=x.repSend;$("#blkSend").textContent=x.blkSend;$("#repCancel").textContent=x.repCancel;$("#repErr").textContent="";$("#repNote").value="";
+  repWho=pre&&others.some(m=>m.id===pre)?pre:(others.length===1?others[0].id:null);repWhy=null;
+  const W=$("#repWho");W.textContent="";
+  if(!others.length){W.append(x.repNone);$("#repSend").disabled=true;$("#blkSend").disabled=true}else{$("#repSend").disabled=false;$("#blkSend").disabled=false}
+  others.forEach(m=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-pressed",String(m.id===repWho));const d=document.createElement("i");d.style.cssText="width:8px;height:8px;border-radius:50%;background:"+COLS[seat(m.id)%8];
+    b.append(d,fl(m.lang,m.cc),whoName(m.id,m.lang,m.cc));b.onclick=()=>{repWho=m.id;W.querySelectorAll("button").forEach(z=>z.setAttribute("aria-pressed",String(z===b)))};W.append(b)});
+  const Y=$("#repWhy");Y.textContent="";[["sexual",x.rSexual],["harassment",x.rHarassment],["spam",x.rSpam],["minor",x.rMinor],["other",x.rOther]].forEach(([k,s])=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-pressed","false");b.onclick=()=>{repWhy=k;Y.querySelectorAll("button").forEach(z=>z.setAttribute("aria-pressed",String(z===b)))};Y.append(b)});
+  try{$("#repDlg").showModal()}catch(e){$("#repDlg").setAttribute("open","")}}
+function sendReport(kind){const x=t();if(!repWho){$("#repErr").textContent=x.repWho;return}
+  if(kind==="report"&&!repWhy){$("#repErr").textContent=x.repPick;return}
+  const log=feed.filter(m=>m.k==="m").slice(-20).map(m=>{const s=tr.get(m.id);return{who:m.from===me?"me":m.from===repWho?"them":"other",cc:m.cc||"",text:m.text,tr:s&&s.s==="ok"?s.text:"",at:m.at||0}});
+  out(kind==="report"?{t:"report",target:repWho,reason:repWhy,note:$("#repNote").value.trim(),log}:{t:"block",target:repWho});
+  $("#repDlg").close();mem=[];feed=[];render()}
+$("#repBtn").onclick=()=>openReport();$("#repSend").onclick=()=>sendReport("report");$("#blkSend").onclick=()=>sendReport("block");$("#repCancel").onclick=()=>$("#repDlg").close();
+$("#ppl").addEventListener("click",e=>{const p=e.target.closest(".pp");if(p&&p.dataset.id)openReport(p.dataset.id)});
 $("#skip").onclick=()=>{mem=[];feed=[];render();out({t:"join",lang,skip:true})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
 $("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen)})};

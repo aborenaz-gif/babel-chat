@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Contact us · StrangersAbroad</title>
+<meta name="description" content="Contact the StrangersAbroad (3strangers.social) team: reports, privacy requests, questions.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/legal.css">
+<script src="/legal.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header><a class="brand" href="/"><img src="/icon.svg" alt="">StrangersAbroad</a><span class="sp"></span><button class="pill" id="lb" type="button">عربي</button></header>
+
+<main>
+<section data-l="en" lang="en">
+<h1>Contact us</h1>
+<p>Report a user, ask to delete your data, or send us a question. If you want a reply, leave an email (optional). Reading the <a href="/terms">terms</a> and the <a href="/privacy">privacy policy</a> may already answer it.</p>
+</section>
+<section data-l="ar" lang="ar" dir="rtl" hidden>
+<h1>تواصل معنا</h1>
+<p>بلّغ عن مستخدم، أو اطلب حذف بياناتك، أو أرسل لنا سؤال. إذا تبي نرد عليك، اكتب إيميلك (اختياري). ممكن تلقى الجواب في <a href="/terms">شروط الاستخدام</a> أو <a href="/privacy">سياسة الخصوصية</a>.</p>
+</section>
+
+<form id="cf" novalidate>
+  <label><span data-l="en">Topic</span><span data-l="ar" hidden>الموضوع</span>
+    <select id="topic" required>
+      <option value="report" data-en="Report a user or a problem" data-ar="بلاغ عن مستخدم أو مشكلة"></option>
+      <option value="privacy" data-en="Privacy or data deletion" data-ar="الخصوصية أو حذف البيانات"></option>
+      <option value="minor" data-en="A minor (under 18) on the site" data-ar="قاصر (أقل من 18) في الموقع"></option>
+      <option value="question" data-en="Question or suggestion" data-ar="سؤال أو اقتراح"></option>
+      <option value="other" data-en="Something else" data-ar="شي ثاني"></option>
+    </select>
+  </label>
+  <label><span data-l="en">Message</span><span data-l="ar" hidden>الرسالة</span>
+    <textarea id="msg" maxlength="2000" required></textarea>
+  </label>
+  <label><span data-l="en">Email for a reply (optional)</span><span data-l="ar" hidden>إيميل للرد (اختياري)</span>
+    <input id="email" type="email" maxlength="120" autocomplete="email" dir="ltr">
+  </label>
+  <div class="hp" aria-hidden="true"><label>Website <input id="website" tabindex="-1" autocomplete="off"></label></div>
+  <button class="btn" id="send" type="submit"></button>
+  <p id="st" role="status"></p>
+</form>
+</main>
+<footer class="sf" id="sf"></footer>
+</div>
+<script>
+(function(){
+  const TX={en:{send:"Send",sending:"Sending…",ok:"Thanks, your message reached us.",short:"Please write a little more (at least 10 characters).",mail:"That email doesn't look right.",err:"Couldn't send. Please try again in a minute."},
+            ar:{send:"إرسال",sending:"جاري الإرسال…",ok:"شكراً، وصلتنا رسالتك.",short:"اكتب تفاصيل أكثر شوي (10 أحرف على الأقل).",mail:"الإيميل شكله غير صحيح.",err:"ما قدرنا نرسلها. جرّب بعد دقيقة."}};
+  const $=s=>document.querySelector(s);const ui=()=>window.LEGAL.ui();
+  function label(){const u=ui();document.querySelectorAll("#topic option").forEach(o=>o.textContent=o.dataset[u]);if(!$("#send").disabled)$("#send").textContent=TX[u].send;
+    document.querySelectorAll("form [data-l]").forEach(el=>el.hidden=el.dataset.l!==u)}
+  document.addEventListener("DOMContentLoaded",()=>{label();$("#lb").addEventListener("click",()=>setTimeout(label));
+    const q=new URLSearchParams(location.search).get("topic");if(q)$("#topic").value=q});
+  $("#cf").addEventListener("submit",async e=>{e.preventDefault();const u=ui(),st=$("#st");st.className="";
+    const msg=$("#msg").value.trim(),email=$("#email").value.trim();
+    if(msg.length<10){st.className="err";st.textContent=TX[u].short;return}
+    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){st.className="err";st.textContent=TX[u].mail;return}
+    $("#send").disabled=true;$("#send").textContent=TX[u].sending;
+    try{const r=await fetch("/api/contact",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({topic:$("#topic").value,message:msg,email,website:$("#website").value,lang:u})});
+      if(!r.ok)throw 0;st.className="ok";st.textContent=TX[u].ok;$("#msg").value="";$("#email").value=""}
+    catch(x){st.className="err";st.textContent=TX[u].err}
+    $("#send").disabled=false;$("#send").textContent=TX[ui()].send});
+})();
+</script>
+</body>
+</html>

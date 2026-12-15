@@ -61,6 +61,15 @@ const FLAG_DAYS = 30;
 function pruneFlags() { const cut = Date.now() - FLAG_DAYS * 864e5; flags = flags.filter(f => f.at > cut).slice(-2000); }
 let flagsDirty = false;
 setInterval(() => { if (flagsDirty) { pruneFlags(); writeJSON("flags.json", flags); flagsDirty = false; } }, 15000);
+let inbox = readJSON("contact.json", []);    // contact form, kept 180 days
+let reports = readJSON("reports.json", []);  // in-chat reports, kept 90 days
+function pruneStores() {
+  const n = Date.now();
+  inbox = inbox.filter(x => n - x.at < 180 * 864e5).slice(-2000);
+  reports = reports.filter(x => n - x.at < 90 * 864e5).slice(-2000);
+}
+let storesDirty = false;
+setInterval(() => { if (storesDirty) { pruneStores(); writeJSON("contact.json", inbox); writeJSON("reports.json", reports); storesDirty = false; } }, 10000);
 let stats = readJSON("stats.json", { days: {}, total: { msgs: 0, tr: 0, joins: 0 } });
 function today() {
   const k = dayKey();
@@ -102,6 +111,8 @@ function founderOf(req) {
   return tag === "f" && sign(v) === m[1] && Number(exp) > Date.now() && Number(ver) === (settings.founderVer || 0);
 }
 const tries = new Map();
+const contactHits = new Map();
+setInterval(() => contactHits.clear(), 3600000);
 function limited(ip) {
   const now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < 60000);
   tries.set(ip, t);
@@ -225,7 +236,7 @@ function resume(c, r) {
   if (room.size >= settings.roomSize) return false;
   rooms.set(r.room, room);
   c.id = r.id; c.room = r.room; room.add(c); markLonely(room, Date.now());
-  if (ghost) { c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; }
+  if (ghost) { c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
   send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
   if (ghost && ghost.buf) for (const o of ghost.buf) send(c, o);           // what they missed while away
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
@@ -276,6 +287,29 @@ function strike(c) {
 }
 function bannedUntil(c) { const u = bans.get(c.ip); if (u && u > Date.now()) return u; if (u) bans.delete(c.ip); return 0; }
 setInterval(() => { const n = Date.now(); for (const [k, u] of bans) if (u < n) bans.delete(k); for (const [k, v] of strikeMap) if (n - v.at > 30 * 60000) strikeMap.delete(k); }, 60000);
+/* blocks: the pair is never matched again (by chat ID and by IP, 24 hours) */
+const blockPairs = new Map();   // "ipA|ipB" -> until
+const pairKey = (a, b) => [a, b].sort().join("|");
+function blockedPair(a, b) { if (a.ip && b.ip && a.ip !== b.ip) { const u = blockPairs.get(pairKey(a.ip, b.ip)); if (u && u > Date.now()) return true; } return !!(a.blocks && a.blocks.has(b.id)) || !!(b.blocks && b.blocks.has(a.id)); }
+setInterval(() => { const n = Date.now(); for (const [k, u] of blockPairs) if (u < n) blockPairs.delete(k); }, 600000);
+const REASONS = ["sexual", "harassment", "spam", "minor", "other"];
+function reportOrBlock(c, m) {
+  const room = rooms.get(c.room); if (!room) return;
+  const t = [...room].find(o => o.id === m.target && o !== c); if (!t) return;
+  (c.blocks ||= new Set()).add(t.id);
+  if (c.ip && t.ip && c.ip !== t.ip) blockPairs.set(pairKey(c.ip, t.ip), Date.now() + 864e5);
+  if (m.t === "report") {
+    c.reports = (c.reports || 0) + 1; if (c.reports > 10) return;
+    const log = Array.isArray(m.log) ? m.log.slice(-20).map(x => ({ who: x && x.who === "me" ? "me" : x && x.who === "them" ? "them" : "other",
+      cc: typeof x.cc === "string" ? x.cc.slice(0, 2) : "", text: String(x.text || "").slice(0, settings.maxLen), tr: x.tr ? String(x.tr).slice(0, 600) : "", at: Number(x.at) || 0 })) : [];
+    reports.push({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), reason: REASONS.includes(m.reason) ? m.reason : "other",
+      note: String(m.note || "").slice(0, 500), reporter: c.id, reporterCc: c.cc || null, target: t.id, targetCc: t.cc || null, targetLang: t.lang,
+      targetIp: t.ip || null, targetFounder: !!t.founder, log, status: null });
+    storesDirty = true; const d = today(); d.reports = (d.reports || 0) + 1;
+  }
+  send(c, { t: m.t === "report" ? "reported" : "blocked_user" });
+  join(c, c.room);   // leave this chat for a new one without the blocked person
+}
 const RELAX_MS = 30000;
 function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > RELAX_MS; }
 function pickRoom(c, avoid, now, relaxed) {
@@ -284,6 +318,7 @@ function pickRoom(c, avoid, now, relaxed) {
   for (const [id, room] of rooms) {
     if (id === avoid || room.size >= settings.roomSize || room.has(c)) continue;
     if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
+    if ([...room].some(o => blockedPair(c, o))) continue;
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
     if (diverse && same >= cap && !relaxed && !lonely(room, now)) continue;
     const kinds = new Set([...room].map(o => o.cc || "?")).size;
@@ -489,6 +524,26 @@ async function admin(req, res, p) {
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
   if (p === "/admin/api/server") return json(res, 200, serverPayload());
+  if (p === "/admin/api/inbox") {
+    if (req.method === "POST") { const b = await body(req).catch(() => ({})); const it = inbox.find(x => x.id === b.id);
+      if (it) { if (b.action === "read") it.read = true; if (b.action === "delete") inbox = inbox.filter(x => x !== it); storesDirty = true; }
+      return json(res, 200, { ok: true }); }
+    return json(res, 200, { items: inbox.slice(-300).reverse(), unread: inbox.filter(x => !x.read).length });
+  }
+  if (p === "/admin/api/reports") {
+    if (req.method === "POST") {
+      const b = await body(req).catch(() => ({})); const r = reports.find(x => x.id === b.id);
+      if (r && b.action === "ban") {
+        const mins = Math.min(525600, Math.max(10, Number(b.minutes) || 1440));
+        if (r.targetIp) bans.set(r.targetIp, Date.now() + mins * 60000);
+        for (const c of clients) if (c.ip === r.targetIp) { leave(c); send(c, { t: "banned", until: Date.now() + mins * 60000, kicked: true }); }
+        r.status = "banned"; r.banMinutes = mins; storesDirty = true;
+      } else if (r && b.action === "dismiss") { r.status = "dismissed"; storesDirty = true; }
+      else if (r && b.action === "delete") { reports = reports.filter(x => x !== r); storesDirty = true; }
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 200, { items: reports.slice(-300).reverse().map(({ targetIp, ...x }) => ({ ...x, canBan: !!targetIp })), open: reports.filter(x => !x.status).length });
+  }
   if (p === "/admin/api/flags") {
     pruneFlags(); const d = today(); const items = flags.slice(-300).reverse();
     // Arabic translation for the admin, done once per message and kept with it
@@ -563,6 +618,23 @@ const server = http.createServer(async (req, res) => {
   let p = url.pathname;
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
+  if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
+  if (p === "/api/contact" && req.method === "POST") {
+    const ip = ipOf(req), n = Date.now();
+    const hits = (contactHits.get(ip) || []).filter(t => n - t < 600000);
+    if (hits.length >= 3) return json(res, 429, { error: "slow_down" });
+    const b = await body(req).catch(() => null);
+    if (!b || typeof b.message !== "string") return json(res, 400, { error: "bad" });
+    if (b.website) return json(res, 200, { ok: true });            // bot filled the hidden field
+    const msg = b.message.trim().slice(0, 2000), email = String(b.email || "").trim().slice(0, 120);
+    if (msg.length < 10) return json(res, 400, { error: "short" });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "email" });
+    hits.push(n); contactHits.set(ip, hits);
+    const topic = ["report", "privacy", "minor", "question", "other"].includes(b.topic) ? b.topic : "other";
+    inbox.push({ id: crypto.randomBytes(5).toString("hex"), at: n, topic, message: msg, email, lang: b.lang === "ar" ? "ar" : "en", cc: countryOf(req) || null, read: false });
+    storesDirty = true; const d = today(); d.contacts = (d.contacts || 0) + 1;
+    return json(res, 200, { ok: true });
+  }
   if (p.startsWith("/admin/api/")) return admin(req, res, p).catch(() => json(res, 500, { error: "server" }));
   if (p === "/admin" || p === "/admin/") p = "/admin.html";
   p = path.normalize(decodeURIComponent(p)).replace(/^(\.\.[/\\])+/, "");
@@ -605,6 +677,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
     else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "leave") leave(c);
+    else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "retr" && Array.isArray(m.items)) {
       c.retr = (c.retr || 0) + m.items.length; if (c.retr > 60) return;
       for (const it of m.items.slice(0, 20)) {
