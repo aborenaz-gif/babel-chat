@@ -118,12 +118,13 @@ textarea{min-height:70px;resize:vertical}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
 .panel h3{margin:0 0 4px;font-size:16px}
 .panel .muted{margin:0 0 12px}
-.cols{display:flex;align-items:flex-end;gap:4px;height:150px;direction:ltr}
-.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
-.cols i{display:block;width:100%;background:var(--pri);border-radius:6px 6px 2px 2px;min-height:2px}
+.cols{display:flex;gap:4px;height:170px;direction:ltr}
+.cols>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;height:100%}
+.cols b{height:16px;flex:none;font-size:9px;letter-spacing:-.2px;line-height:16px;color:var(--mut);font-weight:600;text-align:center;white-space:nowrap;overflow:visible}
+.cols .bx{flex:1;position:relative;min-height:0}
+.cols i{position:absolute;left:0;right:0;bottom:0;background:var(--pri);border-radius:5px 5px 2px 2px;min-height:2px}
 .cols i.now{background:var(--pri2)}
-.cols span{font-size:10px;color:var(--mut)}
-.cols b{font-size:10px;color:var(--mut);font-weight:500}
+.cols span{height:18px;flex:none;font-size:10px;line-height:18px;color:var(--mut);text-align:center;white-space:nowrap}
 .rows{display:grid;gap:8px}
 .row{display:grid;grid-template-columns:120px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}
 .row .bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
@@ -324,7 +325,12 @@ function card(g,ic,title,info,val,unit,bd){
   const c=h("div","card "+g);c.innerHTML=svg(INFO,"inf")+svg(ICON[ic],"ico");c.querySelector(".inf").setAttribute("aria-label",info);
   const ti=h("div","t",title);ti.title=info;c.append(ti);const v=h("div","v",val);if(unit)v.append(h("small",null,unit));c.append(v);
   if(bd){c.append(h("span","bd "+bd.c,bd.t))}return c}
-function cols(el,vals,labels,hi){el.textContent="";const m=Math.max(1,...vals);vals.forEach((v,i)=>{const d=h("div");d.append(h("b",null,v?num(v):""));const b=h("i",i===hi?"now":"");b.style.height=(v/m*100)+"%";d.append(b,h("span",null,labels[i]));el.append(d)})}
+const short=v=>v>=1e6?(Math.round(v/1e5)/10)+"M":v>=1e4?Math.round(v/1e3)+"K":v>=1e3?(Math.round(v/100)/10)+"K":String(v);
+function cols(el,vals,labels,hi){el.textContent="";const m=Math.max(1,...vals);const wide=(el.clientWidth||600)/vals.length>=19;const mi=vals.indexOf(Math.max(...vals));
+  vals.forEach((v,i)=>{const d=h("div");d.title=(labels[i]||i)+" · "+num(v);
+    d.append(h("b",null,v&&(wide||i===mi||i===hi)?short(v):""));
+    const bx=h("div","bx"),b=h("i",i===hi?"now":"");b.style.height=(v/m*100)+"%";bx.append(b);
+    d.append(bx,h("span",null,labels[i]||"\u00a0"));el.append(d)})}
 function rows(el,entries,lab){el.textContent="";if(!entries.length){el.append(h("div","empty",L("ما فيه بيانات للحين")));return}const m=Math.max(...entries.map(e=>e[1]));entries.forEach(([k,v])=>{const r=h("div","row");const l=h("div");lab(l,k);const b=h("div","bar");const i=h("i");i.style.width=(v/m*100)+"%";b.append(i);r.append(l,b,h("div","n",num(v)));el.append(r)})}
 
 const KIND={email:["إيميل","Email"],phone:["رقم جوال","Phone"],link:["رابط","Link"],snapchat:["سناب","Snapchat"],instagram:["انستغرام","Instagram"],twitter:["تويتر / X","Twitter / X"],tiktok:["تيك توك","TikTok"],telegram:["تلقرام","Telegram"],whatsapp:["واتساب","WhatsApp"],facebook:["فيسبوك","Facebook"],discord:["ديسكورد","Discord"],social:["طلب تواصل","Contact request"],handle:["@يوزر","@handle"],__kicked:["انطردوا","Removed"],ai_sexual:["محتوى جنسي","Sexual"],ai_harassment:["إساءة / تحرش","Abuse / harassment"],ai_hate:["كراهية","Hate"],ai_threat:["تهديد","Threat"],ai_minor:["قاصر","Minor"]};
