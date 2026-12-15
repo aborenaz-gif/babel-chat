@@ -352,13 +352,13 @@ function pickRoom(c, avoid, now, relaxed) {
 function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; else delete room.lonelySince; }
 function placeInto(c, best, moved) {
   const now = Date.now();
-  if (!moved) ticker(c);
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) rooms.set(id, new Set());
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
   send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved });
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
+  if (!moved) ticker(c);
 }
 // Every 5s: someone waiting alone is moved into a room that fits them, so two lone people
 // in separate rooms meet instead of both waiting.
@@ -726,7 +726,7 @@ setInterval(bcastOnline, 30000);
 let lastTick = 0;
 function ticker(c) {
   if (!c.cc || Date.now() - lastTick < 4000) return; lastTick = Date.now();
-  for (const o of clients) if (!o.room && o !== c) send(o, { t: "tick", cc: c.cc });
+  for (const o of clients) if (o !== c && (!o.room || o.room !== c.room)) send(o, { t: "tick", cc: c.cc });
 }
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 setInterval(libreLangs, 5 * 60000); libreLangs();

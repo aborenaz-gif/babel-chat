@@ -62,12 +62,23 @@ header{display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 header{gap:10px}.brand{min-width:0}.brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:380px){.brand{font-size:14px!important;gap:6px!important}.brand img{width:26px!important;height:26px!important}.on{padding:4px 7px!important;font-size:12px!important}.pill,.ib{height:34px!important}.ib{width:34px!important}}
 @media(max-width:430px){.on{gap:4px}.on i{display:none}.tools{gap:6px}.pill,.ib{height:36px}.ib{width:36px}.pill{padding:0 10px}.brand{gap:7px;font-size:15px}.brand img{width:28px;height:28px}.on{padding:4px 8px}}
+.hs{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;gap:8px;font-size:13.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.hs[hidden]{display:none!important}
+.hs>i{width:7px;height:7px;flex:none;border-radius:50%;background:#22b35e;box-shadow:0 0 0 3px rgba(34,179,94,.2);animation:onp 2s infinite}
+.hsT{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}
+.hsT.out{opacity:0;transform:translateY(-6px)}
+.hsT b{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
+.hsT .fl{width:18px;height:13px}.hsT .sep{opacity:.5}
+@media(max-width:699px){.hs{display:none!important}}
+@media(min-width:700px){.app header:has(.hs:not([hidden])) .on{display:none!important}}
+@media(max-width:899px){.hsT .s2{display:none}}
 .notice{margin:0 auto 6px;font-size:13px;color:var(--mut);text-align:center;max-width:60ch}
 @media(max-width:520px){.pill .lt{display:none}.ppl{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;white-space:nowrap}.ppl>*{flex:none}}
 </style>
 <div class="app">
 <header>
   <button class="brand" id="home" type="button"><img src="/icon.svg" alt=""><span>StrangersAbroad</span></button>
+  <div class="hs" id="hs" hidden aria-live="polite"><i></i><span class="hsT" id="hsT"></span></div>
   <div class="tools">
     <span class="on" id="online" hidden><i></i><b id="onN"></b><span id="onL">online</span></span>
     <button class="pill" id="langBtn" type="button" aria-haspopup="dialog"></button>
@@ -328,14 +339,23 @@ function connect(){
 const VID=(()=>{let v=store.get("sa.vid");if(!/^[a-f0-9]{16}$/.test(v||"")){v=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");store.set("sa.vid",v)}return v})();
 let DAY=null;const shown=new Map();
 const fmtN=(n,short)=>short&&n>=10000?(Math.round(n/100)/10).toLocaleString("en-US")+"K":n.toLocaleString("en-US");
-function countTo(el,to,short){const from=shown.get(el)??to;shown.set(el,to);if(from===to){el.textContent=fmtN(to,short);return}
-  const t0=performance.now(),d=1200;const f=now=>{const k=Math.min(1,(now-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fmtN(Math.round(from+(to-from)*e),short);if(k<1&&shown.get(el)===to)requestAnimationFrame(f)};requestAnimationFrame(f)}
+function countTo(el,to,short,key){const k0=key||el,from=shown.get(k0)??to;shown.set(k0,to);shown.set(el,to);if(from===to){el.textContent=fmtN(to,short);return}
+  const t0=performance.now(),d=1200;const f=now=>{const k=Math.min(1,(now-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fmtN(Math.round(from+(to-from)*e),short);if(k<1&&shown.get(k0)===to&&el.isConnected)requestAnimationFrame(f)};requestAnimationFrame(f)}
+const part=(tpl,vals,pre)=>{const sp=document.createElement("span");tpl.split(/(\{[a-z]\})/).forEach(bit=>{const m=/^\{([a-z])\}$/.exec(bit);if(m){const b=document.createElement("b");sp.append(b);countTo(b,vals[m[1]],false,pre&&pre+m[1])}else if(bit)sp.append(bit)});return sp};
+let hsTick=0;
+function drawHs(){const H=$("#hs"),T=$("#hsT");if(!H||!DAY)return;H.hidden=!DAY.people;if(hsTick||!DAY.people)return;const x=t();
+  T.textContent="";
+  T.append(part(x.st1,{p:DAY.people,c:DAY.countries},"h"));
+  if(DAY.translated){const s=document.createElement("span");s.className="s2";s.style.display="contents";const sep=document.createElement("span");sep.className="sep";sep.textContent="·";s.append(sep,part(x.st2,{t:DAY.translated},"h"));T.append(s)}}
 function drawDay(){if(!DAY)return;const x=t();
-  countTo($("#onN"),DAY.people,true);$("#onL").textContent=x.today;$("#online").title=x.todayT;
+  countTo($("#onN"),DAY.people,true);$("#onL").textContent=x.today;$("#online").title=x.todayT;drawHs();
   const S=$("#tStats");if(!S)return;S.hidden=!DAY.people;S.textContent="";
-  const part=(tpl,vals)=>{const sp=document.createElement("span");tpl.split(/(\{[a-z]\})/).forEach(bit=>{const m=/^\{([a-z])\}$/.exec(bit);if(m){const b=document.createElement("b");sp.append(b);countTo(b,vals[m[1]])}else if(bit)sp.append(bit)});return sp};
-  S.append(part(x.st1,{p:DAY.people,c:DAY.countries}));if(DAY.translated)S.append(part(x.st2,{t:DAY.translated}))}
-function tick(cc){if(inRoom||!cc)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(fl("en",cc),t().tick.replace("{c}",cName(cc)));el.append(s)}
+  S.append(part(x.st1,{p:DAY.people,c:DAY.countries},"s"));if(DAY.translated)S.append(part(x.st2,{t:DAY.translated},"s"))}
+const wide=()=>matchMedia("(min-width:700px)").matches&&!$("#hs").hidden;
+function tick(cc){if(!cc)return;const msg=()=>{const s=document.createElement("span");s.style.display="contents";s.append(fl("en",cc),t().tick.replace("{c}",cName(cc)));return s};
+  if(wide()){const T=$("#hsT");T.classList.add("out");clearTimeout(hsTick);hsTick=setTimeout(()=>{T.textContent="";T.append(msg());T.classList.remove("out");
+    hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out")},350)},3600)},350);return}
+  if(inRoom)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(msg());el.append(s)}
 const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return ""}})();
 const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 let saveT=0;
