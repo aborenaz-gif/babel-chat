@@ -20,4 +20,4 @@ jobs:
             '
             grep -E '^(TRANSLATOR|TRANSLATE_MODEL)=' .env | sed 's/=.*claude.*/=claude/' || true
             node -e 'const s=JSON.parse(require("fs").readFileSync("/opt/babel/data/stats.json","utf8"));const d=s.days[Object.keys(s.days).sort().pop()];console.log("LATER tr",d.tr,"fail",d.trFail,"msgs",d.msgs)'
-            pm2 logs babel --nostream --lines 2000 2>/dev/null | grep "combo" | sed 's/^.*combo/combo/' | sort | uniq -c | sort -rn | head -10
+            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep "combo_format" | tail -8 | cut -c1-200; echo "since restart: $(pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -c combo_format)"; pm2 describe babel | grep -E "uptime"
