@@ -256,7 +256,8 @@ function connect(){
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}on(d)};
   ws.onclose=()=>{if(inRoom&&!restarting)sys(t().off);setTimeout(connect,restarting?1200:Math.min(8000,500*2**retry++))};
 }
-const out=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return ""}})();
+const out=o=>{if(o&&o.t==="join")o.tz=TZ;if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 let saveT=0;
 function saveSess(){clearTimeout(saveT);saveT=setTimeout(()=>{try{if(inRoom&&me&&myRoom)sessionStorage.setItem("sa.sess",JSON.stringify({me,myRoom,mem,feed:feed.slice(-150),tr:[...tr].slice(-150),seats:[...seats],at:Date.now()}));else sessionStorage.removeItem("sa.sess")}catch(e){}},250)}
 function loadSess(){try{const s=JSON.parse(sessionStorage.getItem("sa.sess")||"null");if(!s||Date.now()-s.at>85000)return null;return s}catch(e){return null}}

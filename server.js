@@ -1,5 +1,7 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
+import { readFileSync } from "node:fs";
+const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -367,7 +369,7 @@ async function onMessage(c, text) {
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
     if (hit) {
       const st = strikesOf(c.ip) + 1;
-      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: st, others: room.size - 1, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
+      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: st, others: room.size - 1, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
       flagsDirty = true;
       const d = today(); d.flags ||= {}; d.flags[hit.kind] = (d.flags[hit.kind] || 0) + 1;
       send(c, { t: "blocked", kind: hit.kind, left: Math.max(0, (settings.kickAfter ?? 3) - st) });
@@ -379,7 +381,7 @@ async function onMessage(c, text) {
     const hit = await aiModerate(text, room.recent);
     if (hit) {
       const st = strikesOf(c.ip) + 1;
-      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, lang: c.lang, kind: hit.kind, match: hit.match, text, strikes: st, others: room.size - 1, ai: true, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
+      flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind: hit.kind, match: hit.match, text, strikes: st, others: room.size - 1, ai: true, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
       flagsDirty = true;
       const d = today(); d.flags ||= {}; d.flags[hit.kind] = (d.flags[hit.kind] || 0) + 1;
       send(c, { t: "blocked", kind: hit.kind, left: Math.max(0, (settings.kickAfter ?? 3) - st) });
@@ -592,6 +594,12 @@ wss.on("connection", (ws, req) => {
   ws.on("message", raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const okLang = l => LANGS[l] && settings.languages.includes(l);
+    if (m.t === "join" && typeof m.tz === "string" && !c.tzSeen) {
+      // the device's time zone name (Asia/Riyadh, Asia/Kuwait...) names a country; a VPN or
+      // iCloud Private Relay changes the IP but not the clock, so when the two disagree the zone wins
+      c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)];
+      if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; }
+    }
     if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) join(c, m.skip ? c.room : null); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
