@@ -427,7 +427,7 @@ function render(){saveSess();
       if(rg)hd.append(h("span","city","· "+rg));if(cy&&!(rg&&same(rg,cy)))hd.append(h("span","city","· "+cy));{const lt=localTime(m.tz||mm.tz,m.at);if(lt){hd.append(h("span","city","·"));hd.append(lt)}}if(mm.founder||m.founder)hd.append(fBadge())}row.style.setProperty("--col",col);
     const st=tr.get(m.id);
     const main=h("p","main",st&&st.s==="ok"?st.text:m.text);main.dir="auto";b.append(main);
-    if(st){const sub=h("p","orig"+(st.s==="busy"?" busy":""));const ic=h("span","ic");ic.innerHTML=TRI;sub.append(ic);
+    if(st&&!(st.s==="ok"&&st.text.trim()===m.text.trim())){const sub=h("p","orig"+(st.s==="busy"?" busy":""));const ic=h("span","ic");ic.innerHTML=TRI;sub.append(ic);
       const s=h("span",null,st.s==="ok"?m.text:st.s==="busy"?x.busy:x.fail);s.dir="auto";sub.append(s);
       if(st.s==="ok")sub.title=x.tr+" · "+(LG[m.lang]?LG[m.lang].nat:"");b.append(sub)}
     row.append(hd,b);f.append(row)});
