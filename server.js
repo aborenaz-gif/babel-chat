@@ -554,6 +554,9 @@ const clientConfig = () => ({ languages: settings.languages, maxLen: settings.ma
 
 const server = http.createServer(async (req, res) => {
   httpCount++;
+  // one address only: www.3strangers.social -> 3strangers.social (cookies such as the founder badge are per host)
+  const host = String(req.headers.host || "");
+  if (/^www\./i.test(host)) { res.writeHead(301, { location: "https://" + host.slice(4) + req.url }); return res.end(); }
   const url = new URL(req.url, "http://x");
   let p = url.pathname;
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
