@@ -7,8 +7,8 @@ const KEY = S.claudeKey || env.ANTHROPIC_API_KEY, MODEL = S.claudeModel || env.T
 if (!KEY) { console.log("no key"); process.exit(1); }
 const O = fs.readFileSync(oldF, "utf8"), N = fs.readFileSync(newF, "utf8");
 const arr = (src, from) => { const i = src.indexOf("[", src.indexOf(from)); const j = src.indexOf('].join(" ")', i); return eval(src.slice(i, j + 1)).join(" "); };
-const oldTr = arr(O, 'system: [\n          "You are a precise translator');
-const oldMod = arr(O, "const system = [");
+const oldTr = (N.match(/system: "(Translate chat messages[^"]*)"/) || [])[1];
+const oldMod = arr(N, "const system = [");
 const combo = arr(N, "const COMBO_SYSTEM = ");
 const LANGS = { ar: "Arabic", en: "English", es: "Spanish", zh: "Chinese (Simplified)", tr: "Turkish", id: "Indonesian", hi: "Hindi" };
 const NO_THINK = { thinking: { type: "disabled" }, output_config: { effort: "low" } };
@@ -34,9 +34,9 @@ const cases = [
 ];
 let oIn = 0, oOut = 0, nIn = 0, nOut = 0, oCalls = 0;
 for (const [from, text, to] of cases) {
-  const mod = await call(oldMod, "\n<new>" + text + "</new>", 80); oIn += mod.inT; oOut += mod.outT; oCalls++;
+  const mod = await call(oldMod, "\n<new>" + text + "</new>", 80, NO_THINK); oIn += mod.inT; oOut += mod.outT; oCalls++;
   const olds = {};
-  for (const l of to) { const r = await call(oldTr, `Translate from ${LANGS[from]} to ${LANGS[l]}:\n<msg>${text}</msg>`, 400); oIn += r.inT; oOut += r.outT; oCalls++; const m = [...r.text.matchAll(/<t>([\s\S]*?)<\/t>/g)]; olds[l] = m.length ? m[m.length - 1][1].trim() : r.text; }
+  for (const l of to) { const r = await call(oldTr, `Translate from ${LANGS[from]} to ${LANGS[l]}:\n<msg>${text}</msg>`, 400, NO_THINK); oIn += r.inT; oOut += r.outT; oCalls++; const m = [...r.text.matchAll(/<t>([\s\S]*?)<\/t>/g)]; olds[l] = m.length ? m[m.length - 1][1].trim() : r.text; }
   const user = `\n<new lang="${LANGS[from]}">${text}</new>\nCodes: ` + to.map(l => l + "=" + LANGS[l]).join(", ");
   const n = await call(combo, user, 120 + 160 * to.length, NO_THINK); if (!n.text.trim()) console.log("  EMPTY new answer"); nIn += n.inT; nOut += n.outT;
   const head = n.text.trim().split("\n")[0], bm = /^BLOCK\s+(\w+)/i.exec(head);
