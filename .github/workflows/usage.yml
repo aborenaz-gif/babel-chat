@@ -1,0 +1,21 @@
+name: Usage report
+# Prints message and translation totals from the server. Nothing secret.
+on:
+  push:
+    branches: [usage]
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          script: |
+            cd /opt/babel && node -e '
+            const s=JSON.parse(require("fs").readFileSync("data/stats.json","utf8"));
+            console.log("TOTAL",JSON.stringify(s.total));
+            for (const [k,v] of Object.entries(s.days).sort()) console.log("DAY",k,"msgs",v.msgs,"tr",v.tr,"fail",v.trFail,"joins",v.joins);
+            '
+            grep -E '^(TRANSLATOR|TRANSLATE_MODEL)=' .env | sed 's/=.*claude.*/=claude/' || true
