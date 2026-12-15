@@ -13,6 +13,7 @@ function geoOf(req) {
     return { nation, region };
   } catch { return {}; }
 }
+const okTz = z => { if (typeof z !== "string" || z.length > 64 || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(z)) return false; try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
 const dcc = c => c.nation || c.cc;   // what people see: Scotland rather than the UK
 import http from "node:http";
 import fs from "node:fs";
@@ -58,6 +59,7 @@ const DEFAULTS = {
   noRematch: true,
   diverseRooms: true,
   maxSameCountry: 1,
+  showTime: true,       // show each person's local time (from their device clock) in the chat
   showCity: true,       // show the approximate city (from IP) next to the country in chats
   kickAfter: 3,         // blocked messages before a user is removed (0 = never)
   kickMinutes: 10,      // how long a removed user cannot join    // with diverseRooms: most people from one country in a room (lone waiters past 30s excepted)   // prefer rooms with no one from the same country; fall back to mixed rooms
@@ -253,7 +255,8 @@ function arCity(city) {
   return "";
 }
 const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city), region: c.region || "", regionAr: arCity(c.region) };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...(c.founder ? { founder: true } : {}) }));
+const clock = c => settings.showTime === false || !c.tz ? {} : { tz: c.tz };
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}) }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -464,7 +467,7 @@ async function onMessage(c, text) {
     room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   }
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...(c.founder ? { founder: true } : {}), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}), text, at: now };
   for (const o of room) send(o, m);
   const targets = new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang));
   await Promise.all([...targets].map(async lang => {
@@ -617,6 +620,7 @@ async function admin(req, res, p) {
     if (typeof b.open === "boolean") n.open = b.open;
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
     if (typeof b.showCity === "boolean") n.showCity = b.showCity;
+    if (typeof b.showTime === "boolean") n.showTime = b.showTime;
     if (Number.isInteger(b.kickAfter) && b.kickAfter >= 0 && b.kickAfter <= 50) n.kickAfter = b.kickAfter;
     if (Number.isInteger(b.kickMinutes) && b.kickMinutes >= 1 && b.kickMinutes <= 1440) n.kickMinutes = b.kickMinutes;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
@@ -748,6 +752,7 @@ wss.on("connection", (ws, req) => {
       c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)];
       if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; }
     }
+    if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
