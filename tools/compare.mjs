@@ -36,9 +36,11 @@ for (const [from, text, to] of cases) {
   const mod = await call(oldMod, "\n<new>" + text + "</new>", 80); oIn += mod.inT; oOut += mod.outT; oCalls++;
   const olds = {};
   for (const l of to) { const r = await call(oldTr, `Translate from ${LANGS[from]} to ${LANGS[l]}:\n<msg>${text}</msg>`, 400); oIn += r.inT; oOut += r.outT; oCalls++; const m = [...r.text.matchAll(/<t>([\s\S]*?)<\/t>/g)]; olds[l] = m.length ? m[m.length - 1][1].trim() : r.text; }
-  const user = `\n<new lang="${LANGS[from]}">${text}</new>\nTranslate into: ` + to.map(l => l + "=" + LANGS[l]).join(", ");
+  const user = `\n<new lang="${LANGS[from]}">${text}</new>\nCodes: ` + to.map(l => l + "=" + LANGS[l]).join(", ");
   const n = await call(combo, user, 120 + 160 * to.length); nIn += n.inT; nOut += n.outT;
-  let o = {}; try { o = JSON.parse(n.text.slice(n.text.indexOf("{"), n.text.lastIndexOf("}") + 1)); } catch { o = { parse: "FAILED " + n.text.slice(0, 150) }; }
+  const head = n.text.trim().split("\n")[0], bm = /^BLOCK\s+(\w+)/i.exec(head);
+  const o = { b: !!bm, c: bm ? bm[1] : "", t: {}, parse: (bm || /^OK\b/i.test(head)) ? "" : "FAILED " + n.text.slice(0, 150) };
+  for (const l of to) { const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(n.text); if (m) o.t[l] = m[1].trim(); }
   let om = {}; try { om = JSON.parse(mod.text.slice(mod.text.indexOf("{"), mod.text.lastIndexOf("}") + 1)); } catch {}
   console.log("\n### " + text);
   console.log("  check old:", om.block ? "BLOCK " + om.cat : "ok", "| new:", o.b ? "BLOCK " + o.c : "ok", o.parse || "");
