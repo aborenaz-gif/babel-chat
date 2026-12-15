@@ -184,7 +184,10 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .sys{align-self:center;text-align:center;font-size:12px;color:var(--mut)}
 .msg{max-width:84%;display:flex;flex-direction:column;gap:4px;align-self:flex-start}
 .msg.me{align-self:flex-end;align-items:flex-end}
-.who{font-size:11.5px;font-weight:600;color:var(--mut);display:flex;gap:6px;align-items:center}
+.who{font-size:11.5px;font-weight:600;color:var(--mut);display:flex;gap:6px;align-items:center;white-space:nowrap;min-width:0;max-width:100%;overflow:hidden}
+.who>*{flex:none}
+.who .rg,.who .cy{flex:0 1 auto;min-width:1.5em;overflow:hidden;text-overflow:ellipsis}
+.who .rg{flex-shrink:3;max-width:12em}
 .who i{width:7px;height:7px;border-radius:50%}
 .who .city{font-weight:500;opacity:.8}
 .fbadge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px 2px 6px;border-radius:999px;background:linear-gradient(135deg,#f6d365,#e0a526);color:#3b2a0a;font-size:10.5px;font-weight:700;line-height:1.3;flex:none}
@@ -200,11 +203,11 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 @keyframes pulse{50%{opacity:.45}}
 .typing{font-size:12px;line-height:1;color:var(--mut);padding:0 16px;height:24px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:6px;overflow:hidden}
 .tflags{display:inline-flex;gap:4px}.tflags .fl{width:18px;height:13px;border-radius:3px}
-.bar{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
-#skip{background:transparent;border:1px solid var(--line)}
-#repBtn{width:46px;padding:0;background:transparent;border:1px solid var(--line);color:#c0392b;display:flex;align-items:center;justify-content:center}
-#repBtn svg{width:20px;height:20px}
+#skip{background:transparent;border:1px solid var(--line);padding:0 14px}
+#repBtn{flex:none;width:38px;height:38px;margin-inline-end:6px;padding:0;border-radius:50%;background:var(--bg);border:1px solid var(--line);color:#c0392b;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#repBtn svg{width:17px;height:17px}
 .pp{cursor:pointer}
 #send{width:46px;padding:0;background:var(--ink);color:var(--bg);border:0;display:flex;align-items:center;justify-content:center}
 #send svg{width:20px;height:20px}
@@ -214,12 +217,11 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 #inp:focus{border-color:var(--pri2);outline:0}
 </style>
 <section id="chat" hidden>
-  <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="shareBtn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button></div>
+  <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="repBtn" aria-label="Report or block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button><button type="button" id="shareBtn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button></div>
   <div id="feed" aria-live="polite"></div>
   <div class="typing" id="typing"></div>
   <form class="bar" id="bar">
     <button type="button" id="skip">Skip</button>
-    <button type="button" id="repBtn" aria-label="Report or block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
     <input id="inp" maxlength="280" autocomplete="off" dir="auto" placeholder="Say something…">
     <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </form>
@@ -435,7 +437,7 @@ function render(){saveSess();
     const cc=m.cc||ccOf(m.from);
     const hd=h("div","who");hd.style.color=col;const d=h("i");d.style.background=col;hd.append(d,fl(m.lang,cc),whoName(m.from,m.lang,cc));{const mm=mem.find(x=>x.id===m.from)||m;const ar=uiLang==="ar",cy=ar?(m.cityAr||mm.cityAr||m.city||mm.city):(m.city||mm.city),rg=ar?(m.regionAr||mm.regionAr||m.region||mm.region):(m.region||mm.region);
       const same=(a,b)=>!a||!b||a.includes(b)||b.includes(a)||(m.region||mm.region||"").includes(m.city||mm.city||"\u0000");
-      if(rg)hd.append(h("span","city","· "+rg));if(cy&&!(rg&&same(rg,cy)))hd.append(h("span","city","· "+cy));{const lt=localTime(m.tz||mm.tz,m.at);if(lt){hd.append(h("span","city","·"));hd.append(lt)}}if(mm.founder||m.founder)hd.append(fBadge())}row.style.setProperty("--col",col);
+      if(rg){const e=h("span","city rg","· "+rg);e.title=rg;hd.append(e)}if(cy&&!(rg&&same(rg,cy))){const e=h("span","city cy","· "+cy);e.title=cy;hd.append(e)}{const lt=localTime(m.tz||mm.tz,m.at);if(lt){hd.append(h("span","city","·"));hd.append(lt)}}if(mm.founder||m.founder)hd.append(fBadge())}row.style.setProperty("--col",col);
     const st=tr.get(m.id);
     const main=h("p","main",st&&st.s==="ok"?st.text:m.text);main.dir="auto";b.append(main);
     if(st&&!(st.s==="ok"&&st.text.trim()===m.text.trim())){const sub=h("p","orig"+(st.s==="busy"?" busy":""));const ic=h("span","ic");ic.innerHTML=TRI;sub.append(ic);

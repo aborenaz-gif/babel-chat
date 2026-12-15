@@ -216,7 +216,7 @@ const engines = {
   },
 };
 
-const cache = new Map(Object.entries(readJSON("tcache.json", {})));   // engine|lang|text -> translation, kept across restarts
+const cache = new Map(Object.entries(readJSON("tcache.json", {})).filter(([, v]) => !/<\/?[a-z]{2,3}(-[a-z]+)?>/i.test(v)));   // drop any saved with stray tags   // engine|lang|text -> translation, kept across restarts
 let cacheDirty = false;
 function cachePut(key, out) { if (cache.size > 8000) cache.delete(cache.keys().next().value); cache.set(key, out); cacheDirty = true; }
 setInterval(() => { if (cacheDirty) { writeJSON("tcache.json", Object.fromEntries(cache)); cacheDirty = false; } }, 60000);
@@ -459,8 +459,9 @@ async function claudeCombo(text, from, targets, context, check) {
   const block = check && bm && AI_CATS.includes(bm[1].toLowerCase()) ? { kind: "ai_" + bm[1].toLowerCase(), match: "" } : false;
   const tr = {};
   if (!block) for (const l of targets) {
-    const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw);
-    const v = m ? m[1].trim() : "";
+    // take <xx>…</xx>, or <xx>… up to the next tag or line if the model forgot to close it; never leave tags behind
+    const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw) || new RegExp("<" + l + ">([^<\\n]*)").exec(raw);
+    const v = m ? m[1].replace(/<\/?[a-z]{2,3}(-[a-z]+)?>/gi, "").trim() : "";
     if (v && v.length <= text.length * 3 + 60) tr[l] = v;   // a chat translation is never much longer than its source
   }
   return { block, tr };
