@@ -248,7 +248,7 @@ const openPick=()=>{try{dlg.showModal()}catch(e){dlg.setAttribute("open","")}};
 $("#langBtn").onclick=openPick;$("#writes").onclick=openPick;$("#dlgX").onclick=()=>dlg.close();
 $("#uiBtn").onclick=()=>{uiLang=uiLang==="ar"?"en":"ar";store.set("sa.ui",uiLang);applyUI()};
 $("#themeBtn").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;store.set("sa.theme",n)};
-$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;document.documentElement.classList.remove("inchat");document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
+$("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;try{sessionStorage.removeItem("sa.sess")}catch(e){};document.documentElement.classList.remove("inchat");document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
 
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
@@ -257,6 +257,9 @@ function connect(){
   ws.onclose=()=>{if(inRoom&&!restarting)sys(t().off);setTimeout(connect,restarting?1200:Math.min(8000,500*2**retry++))};
 }
 const out=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+let saveT=0;
+function saveSess(){clearTimeout(saveT);saveT=setTimeout(()=>{try{if(inRoom&&me&&myRoom)sessionStorage.setItem("sa.sess",JSON.stringify({me,myRoom,mem,feed:feed.slice(-150),tr:[...tr].slice(-150),seats:[...seats],at:Date.now()}));else sessionStorage.removeItem("sa.sess")}catch(e){}},250)}
+function loadSess(){try{const s=JSON.parse(sessionStorage.getItem("sa.sess")||"null");if(!s||Date.now()-s.at>85000)return null;return s}catch(e){return null}}
 function seat(id){if(!seats.has(id))seats.set(id,seats.size);return seats.get(id)}
 function setCfg(d){["languages","maxLen","notice","open","roomSize"].forEach(k=>{if(d[k]!==undefined)cfg[k]=d[k]});if(!cfg.languages.includes(lang))lang=cfg.languages[0];applyUI()}
 function on(d){
@@ -265,7 +268,9 @@ function on(d){
   if(d.t==="config"){setCfg(d);return}
   if(d.t==="closed"){cfg.open=false;cfg.notice=d.notice||"";inRoom=false;$("#chat").hidden=true;$("#land").hidden=false;applyUI();return}
   if(d.t==="restarting"){restarting=true;if(inRoom)sys(x.upd);return}
-  if(d.t==="joined"&&d.resumed){restarting=false;me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));feed.push({k:"s",text:x.back})}
+  if(d.t==="joined"&&d.resumed){restarting=false;const quiet=feed.length&&feed[feed.length-1].k==="s"&&feed[feed.length-1].text===x.off;me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));if(quiet)feed.pop();else if(!d.silent)feed.push({k:"s",text:x.back});
+    const items=feed.filter(m=>m.k==="m"&&m.from!==me&&m.lang!==lang&&(!tr.get(m.id)||tr.get(m.id).s==="busy")).slice(-20).map(m=>({id:m.id,text:m.text,from:m.lang}));
+    if(items.length){items.forEach(i=>tr.set(i.id,{s:"busy"}));out({t:"retr",items})}}
   else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));feed.push({k:"s",text:x.joined});if(mem.length<2)feed.push({k:"s",text:x.alone})}
   else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",text:x.came,lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",text:x.left,lang:w&&w.lang,cc:w&&w.cc})}
@@ -281,7 +286,7 @@ function on(d){
 function sys(s){feed.push({k:"s",text:s});render()}
 
 function lockBan(){const on=banUntil>Date.now();$("#inp").disabled=on;$("#send").disabled=on;$("#skip").disabled=on;if(on)setTimeout(()=>{lockBan()},Math.min(60000,banUntil-Date.now()+500))}
-function render(){
+function render(){saveSess();
   if(!inRoom)return;const x=t();
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
@@ -317,7 +322,10 @@ $("#skip").onclick=()=>{mem=[];feed=[];render();out({t:"join",lang,skip:true})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
 $("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen)})};
 fetch("/config").then(r=>r.json()).then(setCfg).catch(()=>{});
-applyUI();connect();
+applyUI();
+{const s=loadSess();if(s&&cfg.open!==false){me=s.me;myRoom=s.myRoom;mem=s.mem||[];feed=s.feed||[];tr=new Map(s.tr||[]);seats=new Map(s.seats||[]);inRoom=true;
+  document.documentElement.classList.add("inchat");document.body.classList.add("inchat");$("#land").hidden=true;$("#chat").hidden=false;render();fitVV()}}
+connect();
 }
 </script>
 </body>

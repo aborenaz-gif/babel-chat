@@ -188,7 +188,11 @@ let lastError = null;
 /* ---------------- rooms ---------------- */
 const clients = new Set();
 const rooms = new Map();
-const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
+const send = (c, o) => {
+  if (c.gone) { if (o.t === "msg" || o.t === "tr" || o.t === "came" || o.t === "left") { (c.buf ||= []).push(o); if (c.buf.length > 200) c.buf.shift(); } return; }
+  if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o));
+};
+const GRACE_MS = 90000;  // a dropped person keeps their seat this long (phone app switch, bad signal)
 const cityAr = readJSON("cities.json", {});   // English city name -> Arabic, filled once per city
 let citiesDirty = false; setInterval(() => { if (citiesDirty) { writeJSON("cities.json", cityAr); citiesDirty = false; } }, 30000);
 function arCity(city) {
@@ -214,11 +218,14 @@ function resume(c, r) {
   if (!r || !/^[a-f0-9]{12}$/.test(r.room || "") || !/^[a-f0-9]{8}$/.test(r.id || "")) return false;
   leave(c);
   const room = rooms.get(r.room) || new Set();
-  for (const o of room) if (o.id === r.id && o !== c) { room.delete(o); try { o.ws.terminate(); } catch {} }
+  let ghost = null;
+  for (const o of room) if (o.id === r.id && o !== c) { ghost = o; room.delete(o); clearTimeout(o.graceT); try { o.ws.terminate(); } catch {} }
   if (room.size >= settings.roomSize) return false;
   rooms.set(r.room, room);
   c.id = r.id; c.room = r.room; room.add(c); markLonely(room, Date.now());
+  if (ghost) { c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; }
   send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
+  if (ghost && ghost.buf) for (const o of ghost.buf) send(c, o);           // what they missed while away
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
   return true;
 }
@@ -587,15 +594,29 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
     else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "leave") leave(c);
+    else if (m.t === "retr" && Array.isArray(m.items)) {
+      c.retr = (c.retr || 0) + m.items.length; if (c.retr > 60) return;
+      for (const it of m.items.slice(0, 20)) {
+        if (!it || typeof it.text !== "string" || !/^[a-f0-9]{10}$/.test(it.id || "") || !okLang(it.from) || it.from === c.lang) continue;
+        translate(it.text.slice(0, settings.maxLen), it.from, c.lang).then(t => send(c, { t: "tr", id: it.id, text: t })).catch(() => send(c, { t: "tr", id: it.id, fail: true }));
+      }
+    }
   });
-  ws.on("close", () => { leave(c); clients.delete(c); bcastOnline(); });
+  ws.on("close", () => {
+    clients.delete(c); bcastOnline();
+    if (!c.room || shuttingDown) return leave(c);
+    c.gone = true;                                       // keep the seat quietly for a while
+    c.graceT = setTimeout(() => { if (c.gone) { c.gone = false; leave(c); } }, GRACE_MS);
+  });
 });
 
 let onlineTimer = null;
 function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; for (const c of clients) send(c, { t: "online", n: clients.size }); }, 1000); }
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 setInterval(libreLangs, 5 * 60000); libreLangs();
+let shuttingDown = false;
 const flush = () => {
+  shuttingDown = true;
   try { writeJSON("stats.json", stats); } catch {}
   try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
