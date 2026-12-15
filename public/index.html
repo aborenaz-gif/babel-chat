@@ -395,7 +395,7 @@ function on(d){
   else if(d.t==="msg"){feed.push({k:"m",...d});if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
   else if(d.t==="slow"){feed.push({k:"s",text:x.slow})}
-  else if(d.t==="blocked"){let m=String(d.kind).startsWith("ai_")?x.blockedAi:x.blocked;if(d.left>0)m+=" "+x.warnLeft.replace("{n}",d.left);feed.push({k:"s",text:m,warn:1})}
+  else if(d.t==="blocked"){let m=String(d.kind).startsWith("ai_")&&d.kind!=="ai_contact"?x.blockedAi:x.blocked;if(d.left>0)m+=" "+x.warnLeft.replace("{n}",d.left);feed.push({k:"s",text:m,warn:1})}
   else if(d.t==="reported"||d.t==="blocked_user"){pendNote=d.t==="reported"?x.repDone:x.blkDone}
   else if(d.t==="banned"){banUntil=d.until;const mins=Math.max(1,Math.ceil((d.until-Date.now())/60000));feed.push({k:"s",text:(d.kicked?x.kicked:x.banned).replace("{m}",mins),warn:1});lockBan()}
   else if(d.t==="typing"){clearTimeout(typers.get(d.id));typers.set(d.id,setTimeout(()=>{typers.delete(d.id);drawTyping()},3500));drawTyping();return}
