@@ -11,9 +11,10 @@ const oldTr = arr(O, 'system: [\n          "You are a precise translator');
 const oldMod = arr(O, "const system = [");
 const combo = arr(N, "const COMBO_SYSTEM = ");
 const LANGS = { ar: "Arabic", en: "English", es: "Spanish", zh: "Chinese (Simplified)", tr: "Turkish", id: "Indonesian", hi: "Hindi" };
-async function call(system, user, max) {
+const NO_THINK = { thinking: { type: "disabled" }, output_config: { effort: "low" } };
+async function call(system, user, max, extra = {}) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: max, system, messages: [{ role: "user", content: user }] }) });
+    body: JSON.stringify({ model: MODEL, max_tokens: max, ...extra, system, messages: [{ role: "user", content: user }] }) });
   const j = await r.json(); if (!r.ok) throw new Error("api " + r.status + " " + (j.error?.type || ""));
   return { text: j.content.map(c => c.text || "").join(""), inT: j.usage.input_tokens, outT: j.usage.output_tokens };
 }
@@ -37,7 +38,7 @@ for (const [from, text, to] of cases) {
   const olds = {};
   for (const l of to) { const r = await call(oldTr, `Translate from ${LANGS[from]} to ${LANGS[l]}:\n<msg>${text}</msg>`, 400); oIn += r.inT; oOut += r.outT; oCalls++; const m = [...r.text.matchAll(/<t>([\s\S]*?)<\/t>/g)]; olds[l] = m.length ? m[m.length - 1][1].trim() : r.text; }
   const user = `\n<new lang="${LANGS[from]}">${text}</new>\nCodes: ` + to.map(l => l + "=" + LANGS[l]).join(", ");
-  const n = await call(combo, user, 120 + 160 * to.length); nIn += n.inT; nOut += n.outT;
+  const n = await call(combo, user, 120 + 160 * to.length, NO_THINK); if (!n.text.trim()) console.log("  EMPTY new answer"); nIn += n.inT; nOut += n.outT;
   const head = n.text.trim().split("\n")[0], bm = /^BLOCK\s+(\w+)/i.exec(head);
   const o = { b: !!bm, c: bm ? bm[1] : "", t: {}, parse: (bm || /^OK\b/i.test(head)) ? "" : "FAILED " + n.text.slice(0, 150) };
   for (const l of to) { const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(n.text); if (m) o.t[l] = m[1].trim(); }
