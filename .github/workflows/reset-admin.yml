@@ -1,0 +1,21 @@
+name: Reset dashboard password
+
+# Run by hand from the Actions tab. Removes the password set from the dashboard, so the
+# dashboard falls back to ADMIN_PASSWORD in /opt/babel/.env. Prints nothing secret.
+on:
+  workflow_dispatch:
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER || 'root' }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          script: |
+            set -e
+            rm -f /opt/babel/data/auth.json
+            grep -q '^ADMIN_PASSWORD=.\+' /opt/babel/.env && echo "env password present" || echo "NO env password"
+            pm2 restart babel --update-env >/dev/null && echo "restarted"
