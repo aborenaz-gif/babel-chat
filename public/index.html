@@ -352,10 +352,16 @@ function drawDay(){if(!DAY)return;const x=t();
   const S=$("#tStats");if(!S)return;S.hidden=!DAY.people;S.textContent="";
   S.append(part(x.st1,{p:DAY.people,c:DAY.countries},"s"));if(DAY.translated)S.append(part(x.st2,{t:DAY.translated},"s"))}
 const wide=()=>matchMedia("(min-width:700px)").matches&&!$("#hs").hidden;
-function tick(cc){if(!cc)return;const msg=()=>{const s=document.createElement("span");s.style.display="contents";s.append(fl("en",cc),t().tick.replace("{c}",cName(cc)));return s};
-  if(wide()){const T=$("#hsT");T.classList.add("out");clearTimeout(hsTick);hsTick=setTimeout(()=>{T.textContent="";T.append(msg());T.classList.remove("out");
-    hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out")},350)},3600)},350);return}
-  if(inRoom)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(msg());el.append(s)}
+const tq=[];let statsAt=Date.now(),tqT=0;
+const tickMsg=cc=>{const s=document.createElement("span");s.style.display="contents";s.append(fl("en",cc),t().tick.replace("{c}",cName(cc)));return s};
+// header strip: the numbers stay up at least 7s, each join line gets 4s, and only the two newest joins wait in line
+function tickRun(){clearTimeout(tqT);if(hsTick||!tq.length)return;const wait=statsAt+7000-Date.now();if(wait>0){tqT=setTimeout(tickRun,wait);return}
+  if(!wide()){tq.length=0;return}const cc=tq.shift(),T=$("#hsT");T.classList.add("out");
+  hsTick=setTimeout(()=>{T.textContent="";T.append(tickMsg(cc));T.classList.remove("out");
+    hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)},4000)},350)}
+function tick(cc){if(!cc)return;
+  if(wide()){if(!tq.includes(cc)){tq.push(cc);if(tq.length>2)tq.shift()}tickRun();return}
+  if(inRoom)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(tickMsg(cc));el.append(s)}
 const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return ""}})();
 const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 let saveT=0;
