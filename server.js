@@ -50,6 +50,8 @@ const DEFAULTS = {
   roomSize: 4,
   maxLen: 280,
   rateMsgs: 8,          // messages per 10 seconds per user
+  maxPerIp: 4,          // open connections from one IP (founder exempt)
+  joinsPerMin: 20,      // new chats (start + skip) per minute from one IP
   languages: Object.keys(LANGS),
   notice: "",           // banner shown on the landing page
   open: true,           // false = maintenance, new joins refused
@@ -433,6 +435,7 @@ async function onMessage(c, text) {
   c.stamps = c.stamps.filter(s => now - s < 10000);
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
   c.stamps.push(now);
+  botCheck(c, text, room);
   if (settings.moderation !== false) {
     c.digits = (c.digits || []).filter(x => now - x.at < 120000);
     const hit = detectContact(text, c.digits.map(x => x.d).join(""));
@@ -607,6 +610,8 @@ async function admin(req, res, p) {
     if (int(b.roomSize, 2, 8)) n.roomSize = b.roomSize;
     if (int(b.maxLen, 20, 1000)) n.maxLen = b.maxLen;
     if (int(b.rateMsgs, 1, 50)) n.rateMsgs = b.rateMsgs;
+    if (int(b.maxPerIp, 1, 50)) n.maxPerIp = b.maxPerIp;
+    if (int(b.joinsPerMin, 1, 200)) n.joinsPerMin = b.joinsPerMin;
     if (Array.isArray(b.languages)) { const l = b.languages.filter(x => LANGS[x]); if (l.length >= 2) n.languages = l; }
     if (typeof b.notice === "string") n.notice = b.notice.slice(0, 200);
     if (typeof b.open === "boolean") n.open = b.open;
@@ -689,7 +694,43 @@ function countryOf(req) {
   try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
 }
 function cityOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 ? String(g.city).slice(0, 40) : ""; } catch { return ""; } }
+// a page from our own site always sends its Origin; a script talking to /ws directly usually does not
+function originOk(req) {
+  const o = req.headers.origin; if (!o) return false;
+  try { const u = new URL(o); return u.host === req.headers.host || u.hostname === "localhost" || u.hostname === "127.0.0.1"; } catch { return false; }
+}
+const ipJoins = new Map();  // ip -> recent join times
+setInterval(() => { const t = Date.now() - 60000; for (const [k, v] of ipJoins) { const f = v.filter(x => x > t); if (f.length) ipJoins.set(k, f); else ipJoins.delete(k); } }, 60000);
+function joinAllowed(c) {
+  if (c.founder) return true;
+  const now = Date.now(), a = (ipJoins.get(c.ip) || []).filter(x => now - x < 60000);
+  if (a.length >= (settings.joinsPerMin ?? 20)) { ipJoins.set(c.ip, a); return false; }
+  a.push(now); ipJoins.set(c.ip, a); return true;
+}
+// bot signals: a message with no typing before it, or the same text sent into several chats
+const seenText = new Map();  // ip|text -> {rooms:Set, at}
+setInterval(() => { const t = Date.now() - 600000; for (const [k, v] of seenText) if (v.at < t) seenText.delete(k); }, 60000);
+function botCheck(c, text, room) {
+  const now = Date.now(); c.botFlags ||= {};
+  const flag = (kind, match) => {
+    if (c.botFlags[kind]) return; c.botFlags[kind] = 1;
+    flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind, match, text, strikes: strikesOf(c.ip), others: room.size - 1, bot: true, kicked: false });
+    flagsDirty = true; const d = today(); d.flags ||= {}; d.flags[kind] = (d.flags[kind] || 0) + 1;
+  };
+  if (!c.lastTyping || now - c.lastTyping > 60000) flag("bot_notype", "");
+  const norm = text.toLowerCase().replace(/\s+/g, " ").trim();
+  if (norm.length >= 12) {
+    const k = c.ip + "|" + norm, e = seenText.get(k) || { rooms: new Set(), at: now };
+    e.rooms.add(c.room); e.at = now; seenText.set(k, e);
+    if (e.rooms.size >= 3) flag("bot_repeat", String(e.rooms.size));
+  }
+}
 wss.on("connection", (ws, req) => {
+  if (!originOk(req)) { ws.close(4403, "origin"); return; }
+  {
+    const ip = ipOf(req), n = [...clients].filter(o => o.ip === ip && !o.gone).length;
+    if (n >= (settings.maxPerIp ?? 4) && !founderOf(req)) { ws.close(4429, "too_many"); return; }
+  }
   const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), ...geoOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
   c.strikes = strikesOf(c.ip);
   clients.add(c);
@@ -708,10 +749,10 @@ wss.on("connection", (ws, req) => {
       if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; }
     }
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
-    if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) join(c, m.skip ? c.room : null); }
+    if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
-    else if (m.t === "typing") { const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
+    else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
