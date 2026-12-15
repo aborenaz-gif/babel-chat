@@ -48,12 +48,15 @@
     const H = fmt === "story" ? 1920 : 1080, rtl = ctx.ui === "ar", T = ctx.t;
     canvas.width = W; canvas.height = H;
     const g = canvas.getContext("2d"); g.direction = rtl ? "rtl" : "ltr"; g.textBaseline = "alphabetic";
-    const items = ctx.items.filter(m => picked.has(m.id));
+    let items = ctx.items.filter(m => picked.has(m.id));
     const flags = {}; await Promise.all([...new Set(items.map(m => m.cc).filter(Boolean))].map(async cc => { flags[cc] = await img("/flags/" + cc + ".svg"); }));
     const PAD = 72, inner = W - PAD * 2;
     const start = x => rtl ? W - x : x;               // position from the reading start
     // try big type first, shrink until everything fits
-    for (let s = scaleTry || (fmt === "story" ? 1.5 : 1.0); s >= 0.55; s -= 0.05) {
+    // steps of 0.05 counted as whole numbers, so the smallest size is always reached and drawn
+    const MIN = 11;
+    for (let k = Math.round((scaleTry || (fmt === "story" ? 1.5 : 1.0)) * 20); k >= MIN; k--) {
+      const s = k / 20;
       const fsMain = Math.round(36 * s), fsSub = Math.round(25 * s), fsLab = Math.round(23 * s), padB = Math.round(26 * s), gap = Math.round(22 * s);
       const maxB = inner * 0.86 - padB * 2;
       const blocks = items.map(m => {
@@ -68,7 +71,8 @@
       const headH = fmt === "story" ? 150 : 120, footH = fmt === "story" ? 190 : 150;
       const total = blocks.reduce((a, b) => a + b.h, 0) + gap * (blocks.length - 1);
       const room = H - PAD * 2 - headH - footH - 40;
-      if (total > room && s > 0.56) continue;
+      if (total > room && k > MIN) continue;
+      if (total > room && items.length > 1) { items = items.slice(1); k++; continue; }  // still too tall at the smallest size: drop the oldest
 
       /* background */
       const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#fbe9c4"); bg.addColorStop(0.45, "#fdf6e9"); bg.addColorStop(1, "#fdf6e9");
@@ -135,14 +139,16 @@
       const ttx = rtl ? W - PAD : PAD, fs1 = fmt === "story" ? 40 : 30;
       g.font = `400 ${fs1}px ${FONT}`; g.fillText(T.cardTag1, ttx, uy + uh / 2 - 4);
       g.font = `700 ${fs1}px ${FONT}`; g.fillText(T.cardTag2, ttx, uy + uh / 2 + fs1 + 2);
-      return;
+      return items.length;
     }
+    return items.length;
   }
 
   /* ---------- picker ---------- */
   function renderList() {
-    const L = $("#shList"); L.textContent = "";
-    ctx.items.forEach(m => {
+    const L = $("#shList"); const top = L.closest(".shbody").scrollTop; L.textContent = "";
+    // newest first, so the chosen messages are the first thing you see
+    [...ctx.items].reverse().forEach(m => {
       const on = picked.has(m.id);
       const b = document.createElement("button"); b.type = "button"; b.className = "shm" + (m.mine ? " mine" : "") + (on ? " sel" : ""); b.setAttribute("aria-pressed", String(on));
       const tick = document.createElement("span"); tick.className = "tk"; tick.innerHTML = on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>' : "";
@@ -155,11 +161,13 @@
       b.onclick = () => { if (picked.has(m.id)) picked.delete(m.id); else if (picked.size < 8) picked.add(m.id); renderList(); preview(); };
       L.append(b);
     });
+    L.closest(".shbody").scrollTop = top;
     $("#shCount").textContent = ctx.t.shCount.replace("{n}", picked.size);
     $("#shGo").disabled = picked.size < 1;
   }
   let pv = 0;
-  async function preview() { const n = ++pv; const c = document.createElement("canvas"); await draw(c); if (n !== pv) return; const p = $("#shPrev"); p.textContent = ""; c.className = fmt; p.append(c); }
+  async function preview() { const n = ++pv; const c = document.createElement("canvas"); const got = await draw(c); if (n !== pv) return;
+    $("#shNote").textContent = got < picked.size ? ctx.t.shFit.replace("{n}", got) : (ctx.items.length < 2 ? ctx.t.shFew : ""); const p = $("#shPrev"); p.textContent = ""; c.className = fmt; p.append(c); }
   async function go() {
     if (busy || !picked.size) return; busy = true; const btn = $("#shGo"); btn.disabled = true;
     try {
