@@ -611,6 +611,7 @@ async function admin(req, res, p) {
   }
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
+  if (p === "/admin/api/peaks") { notePeak(); return json(res, 200, { peaks, now: clients.size, hour: peakKey() }); }
   if (p === "/admin/api/server") return json(res, 200, serverPayload());
   if (p === "/admin/api/inbox") {
     if (req.method === "POST") { const b = await body(req).catch(() => ({})); const it = inbox.find(x => x.id === b.id);
@@ -827,8 +828,20 @@ wss.on("connection", (ws, req) => {
 });
 
 let onlineTimer = null;
-function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; const d = last24(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d }); }, 1000); }
+function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; notePeak(); const d = last24(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d }); }, 1000); }
 setInterval(bcastOnline, 30000);
+/* the most people online in each hour, Riyadh time ("2026-12-16T12" -> 37), kept three years for the Online chart */
+const peaks = readJSON("peaks.json", {});
+let peaksDirty = false;
+const peakKey = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 13);
+function notePeak() { const k = peakKey(), n = clients.size; if (!(peaks[k] >= n)) { peaks[k] = n; peaksDirty = true; } }
+setInterval(() => {
+  notePeak();
+  if (!peaksDirty) return;
+  const old = peakKey(Date.now() - 3 * 365 * 864e5);
+  for (const k of Object.keys(peaks)) if (k < old) delete peaks[k];
+  writeJSON("peaks.json", peaks); peaksDirty = false;
+}, 60000);
 /* "someone from Brazil just joined" for people on the home page; at most one every 4 seconds */
 let lastTick = 0;
 function ticker(c) {
@@ -842,6 +855,7 @@ const flush = () => {
   shuttingDown = true;
   try { writeJSON("stats.json", stats); } catch {}
   try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
+  try { notePeak(); writeJSON("peaks.json", peaks); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
   setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
 };
