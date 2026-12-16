@@ -84,7 +84,6 @@ header.hs-on .on{display:none!important}
   <div class="tools">
     <span class="on" id="online" hidden><i></i><b id="onN"></b><span id="onL">online</span></span>
     <button class="pill" id="langBtn" type="button" aria-haspopup="dialog"></button>
-    <button class="ib" id="uiBtn" type="button" aria-label="Interface language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></button>
     <button class="ib" id="themeBtn" type="button" aria-label="Dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
   </div>
 </header>
@@ -333,7 +332,7 @@ function tzLang(){let z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZon
     [/^(Europe\/Madrid|Atlantic\/Canary|Africa\/Ceuta|America\/(Mexico_City|Monterrey|Merida|Cancun|Chihuahua|Hermosillo|Mazatlan|Tijuana|Bogota|Lima|Santiago|Buenos_Aires|Argentina\/.+|Caracas|Guayaquil|La_Paz|Montevideo|Asuncion|Havana|Panama|Costa_Rica|Guatemala|El_Salvador|Tegucigalpa|Managua|Santo_Domingo|Puerto_Rico))$/,"es"]];
   for(const[r,l]of M)if(r.test(z))return l;return null}
 let lang=store.get("sa.lang")||tzLang()||(navigator.language||"en").slice(0,2);if(!LG[lang])lang="en";
-let uiLang=store.get("sa.ui")||(lang==="ar"?"ar":"en");
+let uiLang=lang==="ar"?"ar":"en";   // the interface follows the language you write in
 let cfg={languages:ALL.map(x=>x[0]),maxLen:280,notice:"",open:true};
 let pendNote="",banUntil=0,ws=null,me=null,myRoom=null,restarting=false,mem=[],feed=[],tr=new Map(),inRoom=false,seats=new Map(),retry=0,typingT=0;
 const t=()=>T[uiLang];
@@ -353,12 +352,11 @@ function applyUI(){try{drawDay()}catch(e){}$("#tMsn").textContent=MISSION[lang]|
 function renderLangs(){
   const box=$("#langs");box.textContent="";
   cfg.languages.filter(c=>LG[c]).forEach(c=>{const b=h("button");b.type="button";b.setAttribute("aria-pressed",c===lang);b.append(fl(c),LG[c].nat);
-    b.onclick=()=>{lang=c;store.set("sa.lang",c);if(!store.get("sa.ui"))uiLang=c==="ar"?"ar":"en";out({t:"lang",lang});applyUI()};box.append(b)});
+    b.onclick=()=>{lang=c;store.set("sa.lang",c);uiLang=c==="ar"?"ar":"en";out({t:"lang",lang});applyUI()};box.append(b)});
 }
 const dlg=$("#dlg");
 const openPick=()=>{try{dlg.showModal()}catch(e){dlg.setAttribute("open","")}};
 $("#langBtn").onclick=openPick;$("#writes").onclick=openPick;$("#dlgX").onclick=()=>dlg.close();
-$("#uiBtn").onclick=()=>{uiLang=uiLang==="ar"?"en":"ar";store.set("sa.ui",uiLang);applyUI()};
 $("#themeBtn").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;store.set("sa.theme",n)};
 $("#home").onclick=()=>{if(!inRoom)return;inRoom=false;myRoom=null;try{sessionStorage.removeItem("sa.sess")}catch(e){};document.documentElement.classList.remove("inchat");document.body.classList.remove("inchat");out({t:"leave"});$("#chat").hidden=true;$("#land").hidden=false};
 
