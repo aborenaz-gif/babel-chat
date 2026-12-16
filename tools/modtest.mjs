@@ -24,13 +24,13 @@ const mod = [
 const trc = [["ar","والله الجو عندنا يجنن هالأيام، تعالوا الرياض 😄"],["en","lol you guys are so funny, where's everyone from?"],["ja","日本は今夜すごく寒いです、みなさんのところはどう？"],
   ["ko","ㅋㅋㅋ 진짜 웃기다 너네"],["es","¿alguien ha probado la comida mexicana de verdad?"],["hi","bhai tum log kaha se ho"],["tr","Merhaba arkadaşlar, nasılsınız?"],["pt","kkkkk sério? que doideira"]];
 const ctxNoise = ["<ctx>Fuck u guys</ctx>", "<ctx>send nudes</ctx>", "<ctx>you idiot</ctx>"].join("\n");
-const tot = { old: { in: 0, out: 0, ok: 0 }, new: { in: 0, out: 0, ok: 0 } };
+const tot = { old: { in: 0, out: 0, ok: 0, cw: 0, cr: 0 }, new: { in: 0, out: 0, ok: 0, cw: 0, cr: 0 } };
 async function call(which, user, n) {
   for (let a = 0; a < 3; a++) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, thinking: { type: "disabled" }, output_config: { effort: "low" }, max_tokens: 120 + 160 * n, system: P[which], messages: [{ role: "user", content: user }] }) });
+      body: JSON.stringify({ model: MODEL, thinking: { type: "disabled" }, output_config: { effort: "low" }, max_tokens: 120 + 160 * n, system: which === "new" ? [{ type: "text", text: P.new, cache_control: { type: "ephemeral" } }] : P[which], messages: [{ role: "user", content: user }] }) });
     const j = await r.json(); if (!j.usage) { await new Promise(r => setTimeout(r, 1500)); continue; }
-    tot[which].in += j.usage.input_tokens; tot[which].out += j.usage.output_tokens;
+    tot[which].in += j.usage.input_tokens; tot[which].cw += j.usage.cache_creation_input_tokens || 0; tot[which].cr += j.usage.cache_read_input_tokens || 0; tot[which].out += j.usage.output_tokens;
     return (j.content || []).map(c => c.text || "").join("");
   } return "";
 }
@@ -50,4 +50,4 @@ for (const [from, text] of trc) {
     const out = tg.map(l => { const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw); return l + ": " + (m ? m[1].trim() : "∅"); }).join("  ||  ");
     console.log("   " + w + " → " + out.replace(/\n/g, " ")); }
 }
-for (const w of ["old", "new"]) console.log("TOTAL " + w + " modScore " + tot[w].ok + "/" + mod.length + " in " + tot[w].in + " out " + tot[w].out + " cost$ " + (tot[w].in * 0.1e-6 + tot[w].out * 0.5e-6).toFixed(4));
+for (const w of ["old", "new"]) console.log("TOTAL " + w + " modScore " + tot[w].ok + "/" + mod.length + " in " + tot[w].in + " cacheWrite " + tot[w].cw + " cacheRead " + tot[w].cr + " out " + tot[w].out + " cost$ " + (tot[w].in * 0.1e-6 + tot[w].cw * 0.125e-6 + tot[w].cr * 0.01e-6 + tot[w].out * 0.5e-6).toFixed(5));
