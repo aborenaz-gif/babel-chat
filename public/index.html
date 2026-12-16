@@ -368,7 +368,7 @@ function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
   ws.onopen=()=>{retry=0;out({t:"hi"});if(inRoom)out(me&&myRoom?{t:"join",lang,resume:{room:myRoom,id:me}}:{t:"join",lang})};
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}on(d)};
-  ws.onclose=e=>{if(e&&e.code===4429){sys(t().many);setTimeout(connect,15000);return}if(inRoom&&!restarting)sys(t().off);setTimeout(connect,restarting?1200:Math.min(8000,500*2**retry++))};
+  ws.onclose=e=>{if(e&&e.code===4429){sysK("many");setTimeout(connect,15000);return}if(inRoom&&!restarting)sysK("off");setTimeout(connect,restarting?1200:Math.min(8000,500*2**retry++))};
 }
 const VID=(()=>{let v=store.get("sa.vid");if(!/^[a-f0-9]{16}$/.test(v||"")){v=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");store.set("sa.vid",v)}return v})();
 let DAY=null;const shown=new Map();
@@ -446,24 +446,29 @@ function on(d){
   if(d.t==="tick"){tick(d.cc);return}
   if(d.t==="config"){setCfg(d);return}
   if(d.t==="closed"){cfg.open=false;cfg.notice=d.notice||"";inRoom=false;$("#chat").hidden=true;$("#land").hidden=false;applyUI();return}
-  if(d.t==="restarting"){restarting=true;if(inRoom)sys(x.upd);return}
-  if(d.t==="joined"&&d.resumed){restarting=false;const quiet=feed.length&&feed[feed.length-1].k==="s"&&feed[feed.length-1].text===x.off;me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));if(quiet)feed.pop();else if(!d.silent)feed.push({k:"s",text:x.back});
+  if(d.t==="restarting"){restarting=true;if(inRoom)sysK("upd");return}
+  if(d.t==="joined"&&d.resumed){restarting=false;const quiet=feed.length&&feed[feed.length-1].k==="s"&&feed[feed.length-1].key==="off";me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));if(quiet)feed.pop();else if(!d.silent)feed.push({k:"s",key:"back"});
     const items=feed.filter(m=>m.k==="m"&&m.from!==me&&m.lang!==lang&&(!tr.get(m.id)||tr.get(m.id).s==="busy")).slice(-20).map(m=>({id:m.id,text:m.text,from:m.lang}));
     if(items.length){items.forEach(i=>tr.set(i.id,{s:"busy"}));out({t:"retr",items})}}
-  else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",text:pendNote,ok:1});pendNote=""}feed.push({k:"s",text:x.joined});feed.push({k:"s",msn:1,text:MISSION[lang]||MISSION.en});if(mem.length<2)feed.push({k:"s",text:x.alone})}
-  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",text:x.came,lang:w&&w.lang,cc:w&&w.cc})}
-  else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",text:x.left,lang:w&&w.lang,cc:w&&w.cc})}
+  else if(d.t==="joined"){restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",key:pendNote,ok:1});pendNote=""}feed.push({k:"s",key:"joined"});feed.push({k:"s",key:"msn",msn:1});if(mem.length<2)feed.push({k:"s",key:"alone"})}
+  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",key:"came",lang:w&&w.lang,cc:w&&w.cc})}
+  else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",key:"left",lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="msg"){feed.push({k:"m",...d});if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
-  else if(d.t==="slow"){feed.push({k:"s",text:x.slow})}
-  else if(d.t==="blocked"){let m=String(d.kind).startsWith("ai_")&&d.kind!=="ai_contact"?x.blockedAi:x.blocked;if(d.left>0)m+=" "+x.warnLeft.replace("{n}",d.left);feed.push({k:"s",text:m,warn:1})}
-  else if(d.t==="reported"||d.t==="blocked_user"){pendNote=d.t==="reported"?x.repDone:x.blkDone}
-  else if(d.t==="banned"){banUntil=d.until;const mins=Math.max(1,Math.ceil((d.until-Date.now())/60000));feed.push({k:"s",text:(d.kicked?x.kicked:x.banned).replace("{m}",mins),warn:1});lockBan()}
+  else if(d.t==="slow"){feed.push({k:"s",key:"slow"})}
+  else if(d.t==="blocked"){feed.push({k:"s",key:String(d.kind).startsWith("ai_")&&d.kind!=="ai_contact"?"blockedAi":"blocked",key2:d.left>0?"warnLeft":null,n:d.left,warn:1})}
+  else if(d.t==="reported"||d.t==="blocked_user"){pendNote=d.t==="reported"?"repDone":"blkDone"}
+  else if(d.t==="banned"){banUntil=d.until;const mins=Math.max(1,Math.ceil((d.until-Date.now())/60000));feed.push({k:"s",key:d.kicked?"kicked":"banned",m:mins,warn:1});lockBan()}
   else if(d.t==="typing"){clearTimeout(typers.get(d.id));typers.set(d.id,setTimeout(()=>{typers.delete(d.id);drawTyping()},3500));drawTyping();return}
   else return;
   render();
 }
 function sys(s){feed.push({k:"s",text:s});render()}
+function sysK(k){feed.push({k:"s",key:k});render()}
+// system lines keep a key, not finished text, so they follow the language if it changes mid-chat
+function sysText(m){if(!m.key)return m.text||"";const x=t();
+  let s=m.key==="msn"?(MISSION[lang]||MISSION.en):(x[m.key]||m.text||"");
+  if(m.key2&&x[m.key2])s+=" "+x[m.key2];return s.replace("{n}",m.n??"").replace("{m}",m.m??"")}
 
 function lockBan(){const on=banUntil>Date.now();$("#inp").disabled=on;$("#send").disabled=on;$("#skip").disabled=on;if(on)setTimeout(()=>{lockBan()},Math.min(60000,banUntil-Date.now()+500))}
 setInterval(()=>{document.querySelectorAll("#ppl .pp").forEach(s=>{const m=mem.find(x=>x.id===s.dataset.id),o=s.querySelector(".lt2"),n=m&&localTime(m.tz);if(o&&n)o.replaceWith(n)})},20000);
@@ -477,7 +482,7 @@ function render(){saveSess();
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   const TRI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-3 7-6 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
   feed.forEach(m=>{
-    if(m.k==="s"){const s=h("div",m.warn?"sys warn":m.ok?"sys good":m.msn?"sys msn":"sys",m.text);if(m.msn)s.dir="auto";if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
+    if(m.k==="s"){const s=h("div",m.warn?"sys warn":m.ok?"sys good":m.msn?"sys msn":"sys",sysText(m));if(m.msn)s.dir="auto";if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));
     const b=h("div","bub");
