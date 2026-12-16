@@ -236,7 +236,16 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
 #skip{background:transparent;border:1px solid var(--line);padding:0 14px}
-.pp{cursor:pointer}
+.pp{cursor:pointer;padding:4px 8px;gap:5px}.pp .fl{width:20px;height:14px;border-radius:2px}.pp:active{transform:scale(.94)}
+#ppop{position:fixed;z-index:60;background:#3b2f26;color:#fff;border-radius:14px;padding:9px 12px 10px;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25);transform-origin:var(--ax,50%) top;transform:translateY(-6px) scale(.85);opacity:0;pointer-events:none;transition:opacity .2s,transform .3s cubic-bezier(.2,.9,.3,1.3)}
+#ppop.show{opacity:1;transform:none;pointer-events:auto}
+#ppop::before{content:"";position:absolute;top:-5px;left:var(--ax,50%);width:11px;height:11px;background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:2px}
+#ppop .pr1{display:flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap;overflow:hidden}#ppop .pr1 .fl{width:18px;height:13px;flex:none}
+#ppop .pr1 *{color:#fff}#ppop .pr1 .city,#ppop .pr1 .rg,#ppop .pr1 .cy{color:#d9cbb8!important;font-weight:500}
+#ppop .pr2{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}#ppop .pr2 .clk{color:#fff}#ppop .wx{margin:0}
+#ppop .prep{display:block;margin-top:6px;border:0;background:none;color:#d9cbb8;font:inherit;font-size:12px;padding:0;cursor:pointer}#ppop .prep:hover{color:#fff}
+#ppop .pbar{position:absolute;bottom:0;inset-inline-start:12px;height:2px;border-radius:2px;background:#f2c14e;width:calc(100% - 24px)}
+#ppop.show .pbar{animation:pbar 3.2s linear forwards}@keyframes pbar{to{width:0}}
 .more{position:relative;flex:none;margin-inline-end:8px}
 #moreBtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 #moreBtn svg{width:18px;height:18px}
@@ -570,7 +579,7 @@ function render(){saveSess();
   const others=mem.filter(m=>m.id!==me);
   if(!others.length)ppl.append(h("b",null,x.wait));
   else{const meM=mem.find(m=>m.id===me);if(meM&&meM.founder){const yb=h("b",null,x.youPlus.replace("+","").trim());ppl.append(yb,fBadge(),h("b",null,"+"))}else ppl.append(h("b",null,x.youPlus));
-    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.dataset.id=m.id;s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc),whoName(m.id,m.lang,m.cc));{const lt=localTime(m.tz);if(lt)s.append(lt)}if(m.founder)s.append(fBadge());ppl.append(s)})}
+    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.dataset.id=m.id;s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc));if(m.founder)s.append(fBadge());ppl.append(s)})}
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   const TRI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-3 7-6 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
   feed.forEach(m=>{
@@ -628,7 +637,21 @@ $("#repBtn").onclick=()=>openReport();
 $("#shareBtn").onclick=()=>{const meM=mem.find(m=>m.id===me)||{};
   const items=feed.filter(m=>m.k==="m").slice(-30).map(m=>{const s=tr.get(m.id),mine=m.from===me;return{id:m.id,from:m.from,mine,cc:mine?(meM.cc||m.cc):(m.cc||ccOf(m.from)),lang:m.lang,text:m.text,tr:!mine&&s&&s.s==="ok"?s.text:""}});
   window.SHARE.open({ui:uiLang,items,t:{...t(),you:t().you},country:(cc,l)=>cName(cc)||(LG[l]?LG[l].nat:"")})};$("#repSend").onclick=()=>sendReport("report");$("#blkSend").onclick=()=>sendReport("block");$("#repCancel").onclick=()=>$("#repDlg").close();
-$("#ppl").addEventListener("click",e=>{const p=e.target.closest(".pp");if(p&&p.dataset.id)openReport(p.dataset.id)});
+// people strip shows flags only; a tap shows who it is, their time and weather for a few seconds
+let popT=null;
+function closePpop(){clearTimeout(popT);const o=$("#ppop");if(o)o.classList.remove("show")}
+function openPpop(chip){const m=mem.find(x=>x.id===chip.dataset.id);if(!m)return;let o=$("#ppop");
+  if(!o){o=h("div");o.id="ppop";o.onclick=e=>e.stopPropagation();document.body.append(o)}
+  if(o.classList.contains("show")&&o.dataset.id===m.id){closePpop();return}
+  closePpop();o.dataset.id=m.id;o.textContent="";
+  const r1=h("div","pr1");r1.append(fl(m.lang,m.cc),whoName(m.id,m.lang,m.cc));if(m.founder)r1.append(fBadge());o.append(r1);
+  const r2=h("div","pr2");const lt=localTime(m.tz);if(lt)r2.append(lt);const wc=wxChip(m.wx,m.tz);if(wc)r2.append(wc);if(r2.childNodes.length)o.append(r2);
+  const rp=h("button","prep","⚑ "+t().rep);rp.type="button";rp.onclick=()=>{closePpop();openReport(m.id)};o.append(rp,h("span","pbar"));
+  const r=chip.getBoundingClientRect(),W=Math.min(260,innerWidth-16);o.style.width="max-content";o.style.maxWidth=W+"px";o.style.top=(r.bottom+10)+"px";o.style.left="0px";
+  const ow=Math.min(o.offsetWidth||W,W),cx=r.left+r.width/2;let x=Math.max(8,Math.min(innerWidth-ow-8,cx-ow/2));o.style.left=x+"px";o.style.setProperty("--ax",(cx-x)+"px");
+  const bar=o.querySelector(".pbar");void o.offsetWidth;o.classList.add("show");popT=setTimeout(closePpop,3200)}
+$("#ppl").addEventListener("click",e=>{const p=e.target.closest(".pp");if(p&&p.dataset.id){e.stopPropagation();openPpop(p)}});
+document.addEventListener("click",closePpop);$("#ppl").addEventListener("scroll",closePpop,{passive:true});addEventListener("resize",closePpop);
 $("#skip").onclick=()=>{mem=[];feed=[];render();out({t:"join",lang,skip:true})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
 $("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen),...(replyTo&&msgById(replyTo)?{re:replyTo}:{})});clearReply()};
