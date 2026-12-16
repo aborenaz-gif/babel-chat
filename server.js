@@ -471,13 +471,14 @@ async function claudeCombo(text, from, targets, context, check) {
   // lenient: "BLOCK <cat>" anywhere near the top blocks; otherwise the language tags are the answer
   const bm = /\bBLOCK\W+(sexual|harassment|hate|threat|minor|contact)\b[^|\n]*\|?([^\n]*)/i.exec(raw.slice(0, 300));
   if (bm && !quoted(text, bm[2])) { console.error("mod_unquoted", bm[1], JSON.stringify(String(bm[2]).slice(0, 60))); bm.length = 0; }
-  const anyTag = targets.some(l => raw.includes("<" + l + ">"));
-  if (!bm && targets.length && !anyTag) { console.error("combo_format", JSON.stringify(raw.slice(0, 120))); throw new Error("combo_format"); }
+  const alt = l => new RegExp("<code>\\s*" + l + "\\s*</code>\\s*([^\\n]*)").exec(raw);   // the model sometimes writes <code>xx</code>text
+  const anyTag = targets.some(l => raw.includes("<" + l + ">") || alt(l));
+  if (!bm && targets.length && !anyTag) { comboUse.fmt = (comboUse.fmt || 0) + 1; console.error("combo_format", JSON.stringify(raw.slice(0, 120))); throw new Error("combo_format"); }
   const block = check && bm && bm[1] && AI_CATS.includes(bm[1].toLowerCase()) ? { kind: "ai_" + bm[1].toLowerCase(), match: String(bm[2]).trim().slice(0, 80) } : false;
   const tr = {};
   if (!block) for (const l of targets) {
     // take <xx>…</xx>, or <xx>… up to the next tag or line if the model forgot to close it; never leave tags behind
-    const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw) || new RegExp("<" + l + ">([^<\\n]*)").exec(raw);
+    const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw) || new RegExp("<" + l + ">([^<\\n]*)").exec(raw) || alt(l);
     const v = m ? cleanTr(m[1], text) : "";
     if (v && v.length <= text.length * 3 + 60) tr[l] = v;   // a chat translation is never much longer than its source
   }
