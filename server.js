@@ -453,6 +453,14 @@ const COMBO_CACHED = [{ type: "text", text: COMBO_SYSTEM, cache_control: { type:
 const squash = t => String(t || "").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 const quoted = (text, ev) => { const e = squash(ev); return e.length >= 2 && squash(text).includes(e); };
 const hasLetters = t => /\p{L}/u.test(t);
+const SCRIPT = { ar: /\p{Script=Arabic}/u, ur: /[\p{Script=Arabic}\p{Script=Latin}]/u, hi: /[\p{Script=Devanagari}\p{Script=Latin}]/u, ru: /\p{Script=Cyrillic}/u,
+  zh: /\p{Script=Han}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, ko: /\p{Script=Hangul}/u };
+const LATIN = /\p{Script=Latin}/u;
+function offScript(text, lang) {   // most letters are in a script the chosen language does not use
+  const re = SCRIPT[lang] || LATIN; let n = 0, ok = 0;
+  for (const ch of text) if (/\p{L}/u.test(ch)) { n++; if (re.test(ch)) ok++; }
+  return n >= 2 && ok / n < 0.5;
+}
 async function claudeCombo(text, from, targets, context, check) {
   const langs = targets.map(l => l + "=" + LANGS[l]).join(", ");
   const ctx = check ? context.slice(-3).map(m => "<ctx>" + m + "</ctx>").join("\n") + "\n" : "";
@@ -518,7 +526,9 @@ async function onMessage(c, text, re = null) {
     }
   }
   room.recent ||= [];
-  const targets = [...new Set([...room].filter(o => o !== c && o.lang !== c.lang).map(o => o.lang))];
+  // someone writing in another script than their chosen language (Thai or Persian with "English" picked): translate for their own language too
+  const off = offScript(text, c.lang);
+  const targets = [...new Set([...room].filter(o => o !== c && (off || o.lang !== c.lang)).map(o => o.lang))];
   const letters = hasLetters(text);   // only emoji, numbers or punctuation: nothing to check or translate
   const check = letters && settings.aiModeration !== false && !!settings.claudeKey && !modCache.has(text.toLowerCase());
   const tkey = l => settings.translator + "|" + l + "|" + text;
