@@ -583,8 +583,9 @@ function render(){saveSess();
   const ppl=$("#ppl");ppl.textContent="";
   const others=mem.filter(m=>m.id!==me);
   if(!others.length)ppl.append(h("b",null,x.wait));
-  else{const meM=mem.find(m=>m.id===me);if(meM&&meM.founder){const yb=h("b",null,x.youPlus.replace("+","").trim());ppl.append(yb,fBadge(),h("b",null,"+"))}else ppl.append(h("b",null,x.youPlus));
-    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.dataset.id=m.id;s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc));if(m.founder)s.append(fBadge());ppl.append(s)})}
+  else{   // the others' flags come first, then "+ you"
+    others.forEach(m=>{const s=h("span","pp");const d=h("i");d.style.background=COLS[seat(m.id)%8];s.title=LG[m.lang]?LG[m.lang].nat:"";s.dataset.id=m.id;s.style.borderColor=COLS[seat(m.id)%8];s.append(d,fl(m.lang,m.cc));if(m.founder)s.append(fBadge());ppl.append(s)});
+    const meM=mem.find(m=>m.id===me);ppl.append(h("b",null,"+"),h("b",null,x.youPlus.replace("+","").trim()));if(meM&&meM.founder)ppl.append(fBadge())}
   const f=$("#feed");const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;f.textContent="";
   const TRI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-3 7-6 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
   feed.forEach(m=>{
