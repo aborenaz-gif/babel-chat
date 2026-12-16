@@ -1,5 +1,5 @@
 name: Usage report
-# Prints the last-24-hours country list from the server. Nothing secret.
+# Prints recent moderation flags (kind and text) for tuning. Nothing secret.
 on:
   push:
     branches: [usage]
@@ -14,10 +14,8 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
             cd /opt/babel && node -e '
-            const L=JSON.parse(require("fs").readFileSync("data/live24.json","utf8"));
-            const cut=new Date(Date.now()-24*3600e3).toISOString().slice(0,13);
-            const cc=new Set(),v=new Set();
-            for(const [k,b] of Object.entries(L)){ if(k<cut) continue; Object.keys(b.cc).forEach(x=>cc.add(x)); b.v.forEach(x=>v.add(x)); }
-            console.log("HOURS",Object.keys(L).length,"PEOPLE",v.size,"COUNTRIES",cc.size);
-            console.log("LIST",[...cc].sort().join(" "));
+            const f=JSON.parse(require("fs").readFileSync("data/flags.json","utf8"));
+            const since=Date.now()-6*3600e3; const r=f.filter(x=>x.at>since);
+            const by={};r.forEach(x=>by[x.kind]=(by[x.kind]||0)+1);console.log("KINDS",JSON.stringify(by),"TOTAL",r.length);
+            r.filter(x=>!String(x.kind).startsWith("bot_")).slice(-70).forEach(x=>console.log("F",x.kind,"|",x.lang,"|",String(x.match||"").slice(0,30),"|",String(x.text).slice(0,110).replace(/\n/g," ")));
             '
