@@ -216,7 +216,10 @@ const engines = {
   },
 };
 
-const cache = new Map(Object.entries(readJSON("tcache.json", {})).filter(([, v]) => !/<\/?[a-z]{2,3}(-[a-z]+)?>/i.test(v)));   // drop any saved with stray tags   // engine|lang|text -> translation, kept across restarts
+// markup-like tags the model sometimes leaves in a translation (<ar>, <cite_marker>…); any the sender didn't type are removed
+const TAG = /<\/?[A-Za-z_][\w:-]*(\s[^<>]*)?\/?>/g;
+const cleanTr = (out, src) => String(out).replace(TAG, t => (String(src).includes(t) ? t : "")).replace(/\s{2,}/g, " ").trim();
+const cache = new Map(Object.entries(readJSON("tcache.json", {})).filter(([k, v]) => cleanTr(v, k.slice(k.indexOf("|", k.indexOf("|") + 1) + 1)) === String(v).trim()));   // drop any saved with stray tags   // engine|lang|text -> translation, kept across restarts
 let cacheDirty = false;
 function cachePut(key, out) { if (cache.size > 8000) cache.delete(cache.keys().next().value); cache.set(key, out); cacheDirty = true; }
 setInterval(() => { if (cacheDirty) { writeJSON("tcache.json", Object.fromEntries(cache)); cacheDirty = false; } }, 60000);
@@ -226,7 +229,7 @@ async function translate(text, from, to, engine = settings.translator) {
   const key = engine + "|" + to + "|" + text;
   if (cache.has(key)) return cache.get(key);
   if (process.env.MOCK_TRANSLATE) return `[${to}] ${text}`;
-  const out = await (engines[engine] || engines.libre)(text, from, to);
+  const out = cleanTr(await (engines[engine] || engines.libre)(text, from, to), text);
   if (!out) throw new Error("empty");
   cachePut(key, out);
   return out;
@@ -467,7 +470,7 @@ async function claudeCombo(text, from, targets, context, check) {
   if (!block) for (const l of targets) {
     // take <xx>…</xx>, or <xx>… up to the next tag or line if the model forgot to close it; never leave tags behind
     const m = new RegExp("<" + l + ">([\\s\\S]*?)</" + l + ">").exec(raw) || new RegExp("<" + l + ">([^<\\n]*)").exec(raw);
-    const v = m ? m[1].replace(/<\/?[a-z]{2,3}(-[a-z]+)?>/gi, "").trim() : "";
+    const v = m ? cleanTr(m[1], text) : "";
     if (v && v.length <= text.length * 3 + 60) tr[l] = v;   // a chat translation is never much longer than its source
   }
   return { block, tr };
