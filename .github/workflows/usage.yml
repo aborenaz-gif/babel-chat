@@ -13,5 +13,6 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            pm2 logs babel --nostream --lines 5000 2>/dev/null | grep "combo_usage" | tail -3
-            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -c "combo_format\|combo_4" | sed 's/^/combo errors: /'
+            pm2 logs babel --nostream --lines 400 --err 2>/dev/null | grep -o "combo_[a-z0-9]*\|translate[^ ]*\|moderate[^ ]*" | sort | uniq -c
+            pm2 logs babel --nostream --lines 400 --err 2>/dev/null | grep "combo" | tail -4 | cut -c1-220
+            ls -la --time-style=+%H:%M ~/.pm2/logs/ | grep babel
