@@ -145,11 +145,13 @@ textarea{min-height:70px;resize:vertical}
 .empty{color:var(--mut);font-size:14px;padding:12px 0}
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .st i{width:9px;height:9px;border-radius:50%}
+.tot{display:inline-block;margin-inline-start:8px;padding:2px 10px;border-radius:999px;background:var(--ink,#3b2f26);color:var(--bg,#fff);font-size:.8em;font-variant-numeric:tabular-nums;vertical-align:middle}
+.tot:empty{display:none}
 </style>
 <main id="v-stats" hidden>
   <div class="panels" style="margin-bottom:16px">
-    <section class="panel"><h3>الموجودين الآن</h3><p class="muted">حسب الدولة - كل اللي فاتحين الموقع الحين</p><div class="rows" id="nowc"></div></section>
-    <section class="panel"><h3>اللغات الآن</h3><p class="muted">اللغات داخل الغرف حالياً</p><div class="rows" id="nowl"></div></section>
+    <section class="panel"><h3>الموجودين الآن <span class="tot" id="nowcT"></span></h3><p class="muted">حسب الدولة - كل اللي فاتحين الموقع الحين</p><div class="rows" id="nowc"></div></section>
+    <section class="panel"><h3>اللغات الآن <span class="tot" id="nowlT"></span></h3><p class="muted">اللغات داخل الغرف حالياً</p><div class="rows" id="nowl"></div></section>
   </div>
   <div class="cards" id="cards"></div>
   <div class="panels">
@@ -460,6 +462,7 @@ async function loadStats(){
   rows($("#langs"),Object.entries(d.langs).sort((a,b)=>b[1]-a[1]),lab);
   rows($("#pairs"),Object.entries(d.pairs).sort((a,b)=>b[1]-a[1]).slice(0,8),(l,k)=>{const[a,b]=k.split(">");l.append(fl(a),"← ",fl(b))});
   rows($("#nowl"),Object.entries(n.langs).sort((a,b)=>b[1]-a[1]),lab);
+  {const sum=o=>Object.values(o||{}).reduce((s,v)=>s+v,0);$("#nowlT").textContent=sum(n.langs).toLocaleString("en");$("#nowcT").textContent=sum(n.countries).toLocaleString("en")}
   const cname=c=>shortCountry(c,window.ADM_LANG==="en"?"en":"ar");
   const flc=(l,k)=>{if(k==="xx"){l.append(L("غير معروف"));return}const i=document.createElement("img");i.className="fl";i.alt="";i.src="/flags/"+k+".svg";l.append(i,cname(k))};
   rows($("#nowc"),Object.entries(n.countries||{}).sort((a,b)=>b[1]-a[1]),flc);
