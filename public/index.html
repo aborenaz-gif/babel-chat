@@ -410,7 +410,7 @@ let DAY=null;const shown=new Map();
 const fmtN=(n,short)=>short&&n>=10000?(Math.round(n/100)/10).toLocaleString("en-US")+"K":n.toLocaleString("en-US");
 function countTo(el,to,short,key){const k0=key||el,from=shown.get(k0)??to;shown.set(k0,to);shown.set(el,to);if(from===to){el.textContent=fmtN(to,short);return}
   const t0=performance.now(),d=1200;const f=now=>{const k=Math.min(1,(now-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fmtN(Math.round(from+(to-from)*e),short);if(k<1&&shown.get(k0)===to&&el.isConnected)requestAnimationFrame(f)};requestAnimationFrame(f)}
-const part=(tpl,vals,pre,short)=>{const sp=document.createElement("span");tpl.split(/(\{[a-z]\})/).forEach(bit=>{const m=/^\{([a-z])\}$/.exec(bit);if(m){const b=document.createElement("b");sp.append(b);countTo(b,vals[m[1]],!!short,pre&&pre+m[1])}else if(bit)sp.append(bit)});return sp};
+const part=(tpl,vals,pre,short)=>{const sp=document.createElement("span");tpl.split(/(\{[a-z]\})/).forEach(bit=>{const m=/^\{([a-z])\}$/.exec(bit);if(m){const b=document.createElement("b");b.dir="ltr";sp.append(b);countTo(b,vals[m[1]],!!short,pre&&pre+m[1])}else if(bit)sp.append(bit)});return sp};
 let hsTick=0;
 // The header strip takes whatever room is left between the name and the buttons: it tries the
 // longest wording first and steps down to the bare number; the old pill never shows, so it can't squeeze the name.
