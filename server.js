@@ -243,7 +243,7 @@ let lastError = null;
 const clients = new Set();
 const rooms = new Map();
 const send = (c, o) => {
-  if (c.gone) { if (o.t === "msg" || o.t === "tr" || o.t === "came" || o.t === "left") { (c.buf ||= []).push(o); if (c.buf.length > 200) c.buf.shift(); } return; }
+  if (c.gone) { if (o.t === "msg" || o.t === "tr" || o.t === "came" || o.t === "left" || o.t === "votes") { (c.buf ||= []).push(o); if (c.buf.length > 200) c.buf.shift(); } return; }
   if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o));
 };
 const GRACE_MS = 90000;  // a dropped person keeps their seat this long (phone app switch, bad signal)
@@ -478,6 +478,18 @@ async function claudeCombo(text, from, targets, context, check) {
   }
   return { block, tr };
 }
+// 👍 / 👎 on a message: one vote per person per message, not on your own; the room sees the totals
+function onVote(c, id, v) {
+  const room = c.room && rooms.get(c.room); if (!room || !room.authors) return;
+  const author = room.authors.get(id); if (!author || author === c.id) return;
+  const now = Date.now(); c.voteAt = (c.voteAt || []).filter(t => now - t < 10000); if (c.voteAt.length >= 20) return; c.voteAt.push(now);
+  const vs = (room.votes ||= new Map()); let box = vs.get(id); if (!box) { box = new Map(); vs.set(id, box); if (vs.size > 400) vs.delete(vs.keys().next().value); }
+  const old = box.get(c.id) || 0; if (old === v) return;
+  if (v) box.set(c.id, v); else box.delete(c.id);
+  const d = today(); if (v === 1) d.likes = (d.likes || 0) + 1; else if (v === -1) d.dislikes = (d.dislikes || 0) + 1;
+  let up = 0, dn = 0; for (const x of box.values()) x > 0 ? up++ : dn++;
+  for (const o of room) send(o, { t: "votes", id, up, dn, ...(o === c ? { mine: v } : {}) });
+}
 async function onMessage(c, text, re = null) {
   const room = rooms.get(c.room);
   if (!room) return;
@@ -529,6 +541,7 @@ async function onMessage(c, text, re = null) {
   room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   bump("msgs"); today().hours[hourOf()]++;
   const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
+  (room.authors ||= new Map()).set(m.id, c.id); if (room.authors.size > 400) room.authors.delete(room.authors.keys().next().value);
   for (const o of room) send(o, m);
   await Promise.all(targets.map(async lang => {
     let out = ready[lang] ?? null, err = false;
@@ -845,6 +858,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
+    else if (m.t === "vote" && typeof m.id === "string" && [1, -1, 0].includes(m.v)) onVote(c, m.id, m.v);
     else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
       c.rated = true;
       ratings.push({ at: Date.now(), stars: m.stars, text: typeof m.text === "string" ? m.text.trim().slice(0, 300) : "", lang: c.lang, cc: c.cc || null, vid: c.vid || null });
