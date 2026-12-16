@@ -426,7 +426,7 @@ const MOD_RULES = [
   "Block only when the <new> message itself clearly is one of these:",
   "sexual = sexual talk, sexual propositions, or requests for nudes;",
   "harassment = an insult or abuse aimed at a person or at the people in the chat;",
-  "hate = slurs or attacks on people for their race, religion, nationality or gender;",
+  "hate = slurs, insults or calls to exclude or harm people for their race, religion, nationality or gender (observations, questions or opinions about a people or country are fine);",
   "threat = threats of violence or doxxing;",
   "minor = sexual content involving someone under 18, or an adult seeking a minor;",
   "contact = gives or asks for a specific username, handle, link or phone number, or tells people to move to another app or site.",

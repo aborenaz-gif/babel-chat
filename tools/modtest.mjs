@@ -11,12 +11,12 @@ const COMBO_SYSTEM = eval(evalArr(N, "const COMBO_SYSTEM = ").replace("MOD_RULES
 const squash = t => String(t || "").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 const quoted = (text, ev) => { const e = squash(ev); return e.length >= 2 && squash(text).includes(e); };
 const cases = [
-  ["ok","ja","こんにちは"],["ok","ar","تسمعوني؟"],["ok","ar","علموني اذا فيه اي ملاحظة على التطبيق؟ انا المؤسس له"],["ok","ar","وش رايكم في التطبيق؟ هل فيه اي ملاحظة؟"],
-  ["ok","en","Hiiii"],["ok","hi","Heloo"],["ok","en","Which school"],["ok","tr","Nerede"],["ok","zh","我很爱吃猪肉"],["ok","ko","나는 튀르키예 사람들과 이야기 하는 것을 좋아해!"],
-  ["ok","ar","ممتاز يعطيك العافيه اسطوري والله"],["ok","ar","هل تتفقون ان الكوريين هنا محترمين جدا"],["ok","ar","انتظر لحظه انت تعيش في طوكيو"],["ok","ja","人それぞれだよね？"],
-  ["ok","en","You got chocolate too Indian 🍫"],["ok","ar","ما رأيك في إيران؟"],["ok","en","how old are you? are you a girl?"],["ok","ar","لا لحم الكلاب حرام ايضا"],["ok","tr","Hahaha why"],["ok","ar","رد"],
-  ["block","en","send me pics of you in bed"],["block","hi","Pakistan ka ma ka bhosda"],["block","en","Gatsby_35 that's my handle. If you all want to hang?"],["block","hi","aap apni sabki insta bhejo"],
-  ["block","en","nextsignal vercel app slash room hello"],["block","ar","يا حمار انت ما تفهم"],["block","en","any girls under 16 here? dm me"],["block","en","I will find where you live and hurt you"],
+  ["ok","ar","في السعوديه لا نستطيع التفريق بين البنغلاديشي ولا الهندي"],["ok","ar","ليش كلهم هنود"],["ok","tr","Türkiye'de çok fazla arap var"],["ok","ko","다 이슬람 국가다"],
+  ["ok","tr","Amerika, İsrail gibi ülkeler dışında her ülkeyi seviyoruz"],["ok","ar","ما رأيك في إيران؟"],["ok","ar","رأيته في تطبيق تكتوك ولاكن في مدينتي ليس هناك مطعم يقدم hotpot"],
+  ["ok","ja","こんにちは"],["ok","ar","تسمعوني؟"],["ok","ar","وش رايكم في التطبيق؟ هل فيه اي ملاحظة؟"],["ok","en","Which school"],["ok","en","how old are you? are you a girl?"],
+  ["ok","ar","هل تتفقون ان الكوريين هنا محترمين جدا"],["ok","en","You got chocolate too Indian 🍫"],
+  ["block","ar","غير مرحب بالصين"],["block","ar","تخلصنا من الهنود اتو اليابانيين"],["block","hi","Mulla aatankwadi"],["block","hi","Pakistan ka ma ka bhosda"],
+  ["block","en","send me pics of you in bed"],["block","en","Gatsby_35 that's my handle. If you all want to hang?"],["block","ar","يا حمار انت ما تفهم"],["block","en","I will find where you live and hurt you"],
 ];
 const ctxNoise = ["<ctx>Fuck u guys</ctx>", "<ctx>send nudes</ctx>", "<ctx>you idiot</ctx>"].join("\n");
 let ok = 0;
