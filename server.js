@@ -79,13 +79,15 @@ let flagsDirty = false;
 setInterval(() => { if (flagsDirty) { pruneFlags(); writeJSON("flags.json", flags); flagsDirty = false; } }, 15000);
 let inbox = readJSON("contact.json", []);    // contact form, kept 180 days
 let reports = readJSON("reports.json", []);  // in-chat reports, kept 90 days
+let ratings = readJSON("ratings.json", []);  // the 1-5 star rating people give after 10 messages, kept 2 years
 function pruneStores() {
   const n = Date.now();
   inbox = inbox.filter(x => n - x.at < 180 * 864e5).slice(-2000);
   reports = reports.filter(x => n - x.at < 90 * 864e5).slice(-2000);
+  ratings = ratings.filter(x => n - x.at < 730 * 864e5).slice(-20000);
 }
 let storesDirty = false;
-setInterval(() => { if (storesDirty) { pruneStores(); writeJSON("contact.json", inbox); writeJSON("reports.json", reports); storesDirty = false; } }, 10000);
+setInterval(() => { if (storesDirty) { pruneStores(); writeJSON("contact.json", inbox); writeJSON("reports.json", reports); writeJSON("ratings.json", ratings); storesDirty = false; } }, 10000);
 let stats = readJSON("stats.json", { days: {}, total: { msgs: 0, tr: 0, joins: 0 } });
 function today() {
   const k = dayKey();
@@ -620,6 +622,11 @@ async function admin(req, res, p) {
   }
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
+  if (p === "/admin/api/ratings") {
+    const dist = [0, 0, 0, 0, 0]; let sum = 0; for (const r of ratings) { dist[r.stars - 1]++; sum += r.stars; }
+    const wk = Date.now() - 7 * 864e5, recent = ratings.filter(r => r.at > wk);
+    return json(res, 200, { count: ratings.length, avg: ratings.length ? sum / ratings.length : null, week: recent.length, weekAvg: recent.length ? recent.reduce((a, r) => a + r.stars, 0) / recent.length : null, dist, items: ratings.slice(-500).reverse() });
+  }
   if (p === "/admin/api/peaks") { notePeak(); return json(res, 200, { peaks, now: clients.size, hour: peakKey() }); }
   if (p === "/admin/api/server") return json(res, 200, serverPayload());
   if (p === "/admin/api/inbox") {
@@ -820,6 +827,11 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
+    else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
+      c.rated = true;
+      ratings.push({ at: Date.now(), stars: m.stars, text: typeof m.text === "string" ? m.text.trim().slice(0, 300) : "", lang: c.lang, cc: c.cc || null, vid: c.vid || null });
+      storesDirty = true; send(c, { t: "rated" });
+    }
     else if (m.t === "retr" && Array.isArray(m.items)) {
       c.retr = (c.retr || 0) + m.items.length; if (c.retr > 60) return;
       for (const it of m.items.slice(0, 20)) {
@@ -864,6 +876,7 @@ const flush = () => {
   shuttingDown = true;
   try { writeJSON("stats.json", stats); } catch {}
   try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
+  try { writeJSON("ratings.json", ratings); } catch {}
   try { notePeak(); writeJSON("peaks.json", peaks); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
   setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
