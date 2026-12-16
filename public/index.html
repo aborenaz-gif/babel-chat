@@ -68,7 +68,8 @@ header{gap:10px}.brand{min-width:0}.brand span{overflow:hidden;text-overflow:ell
 .hsT{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}
 .hsT.out{opacity:0;transform:translateY(-6px)}
 .hsT b{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
-.hsT .fl{width:18px;height:13px}.hsT .sep{opacity:.5}
+.hsT .fl{width:18px;height:13px}
+.hsT .msn{font-weight:600;color:var(--ink)}.hsT .sep{opacity:.5}
 .hs.off{visibility:hidden}
 header.hs-on .on{display:none!important}
 .notice{margin:0 auto 6px;font-size:13px;color:var(--mut);text-align:center;max-width:60ch}
@@ -389,6 +390,28 @@ function tickRun(){clearTimeout(tqT);if(hsTick||!tq.length)return;const wait=sta
   if(!wide()){tq.length=0;return}const cc=tq.shift(),T=$("#hsT");T.classList.add("out");
   hsTick=setTimeout(()=>{T.textContent="";T.append(tickMsg(cc));const H=$("#hs");if(T.scrollWidth>H.clientWidth-18){T.textContent="";T.append(tickMsg(cc,t().tickS))}if(T.scrollWidth>H.clientWidth-18){T.textContent="";T.append(tickMsg(cc,"{c}"))}T.classList.remove("out");
     hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)},4000)},350)}
+// what the site is for, in the language each person picked to write in; it takes turns with the numbers
+const MISSION={ar:"هدفنا التقارب بين شعوب العالم، مو التعارف أو المواعدة",en:"Here to bring the world's cultures closer, not for dating",
+  es:"Para acercar las culturas del mundo, no para ligar ni citas",fr:"Pour rapprocher les cultures du monde, pas pour draguer",
+  tr:"Amacımız dünya kültürlerini yakınlaştırmak, flört değil",ur:"مقصد دنیا کی ثقافتوں کو قریب لانا ہے، ڈیٹنگ نہیں",
+  hi:"मकसद दुनिया की संस्कृतियों को करीब लाना है, डेटिंग नहीं",id:"Untuk mendekatkan budaya dunia, bukan untuk kencan",
+  pt:"Para aproximar as culturas do mundo, não para paquera",de:"Um die Kulturen der Welt zu verbinden, nicht zum Flirten",
+  ru:"Чтобы сближать культуры мира, а не для знакомств",zh:"旨在拉近世界文化，而非交友约会",
+  ja:"世界の文化をつなぐ場所です。出会い目的ではありません",ko:"세계의 문화를 잇는 곳, 데이트 목적이 아니에요"};
+const MISSION_S={ar:"للتقارب بين الشعوب، مو للتعارف أو المواعدة",en:"For cultural exchange, not dating",es:"Intercambio cultural, no citas",
+  fr:"Échange culturel, pas de drague",tr:"Kültür alışverişi, flört değil",ur:"ثقافتی تبادلہ، ڈیٹنگ نہیں",hi:"सांस्कृतिक मेलजोल, डेटिंग नहीं",
+  id:"Tukar budaya, bukan kencan",pt:"Troca cultural, não namoro",de:"Kulturaustausch, kein Dating",ru:"Обмен культурами, а не знакомства",
+  zh:"文化交流，不是交友约会",ja:"文化交流の場、出会い目的ではありません",ko:"문화 교류의 장, 데이트 목적 아님"};
+let msT=0;
+function missionRun(){clearTimeout(msT);msT=setTimeout(missionRun,1000);
+  if(hsTick||tq.length||!wide()||Date.now()-statsAt<9000)return;
+  const T=$("#hsT"),H=$("#hs"),txt=MISSION[lang]||MISSION.en;T.classList.add("out");
+  hsTick=setTimeout(()=>{T.textContent="";const s=h("span","msn",txt);s.dir="auto";T.append(s);
+    if(T.scrollWidth>H.clientWidth-18){T.textContent="";const s2=h("span","msn",MISSION_S[lang]||MISSION_S.en);s2.dir="auto";T.append(s2)}   // the short wording
+    if(T.scrollWidth>H.clientWidth-18){hsTick=0;drawHs();T.classList.remove("out");statsAt=Date.now();return}   // no room for it here: keep the numbers
+    T.classList.remove("out");
+    hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)},6000)},350)}
+missionRun();
 function tick(cc){if(!cc)return;
   if(wide()){if(!tq.includes(cc)){tq.push(cc);if(tq.length>2)tq.shift()}tickRun();return}
   if(inRoom)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(tickMsg(cc));el.append(s)}
