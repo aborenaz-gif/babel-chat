@@ -13,11 +13,6 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            cd /opt/babel && node -e '
-            const f=JSON.parse(require("fs").readFileSync("data/flags.json","utf8"));
-            const since=Date.now()-7*60e3; const r=f.filter(x=>x.at>since);
-            const by={};r.forEach(x=>by[x.kind]=(by[x.kind]||0)+1);console.log("KINDS",JSON.stringify(by),"TOTAL",r.length);
-            r.filter(x=>!String(x.kind).startsWith("bot_")).slice(-70).forEach(x=>console.log("F",x.kind,"|",x.lang,"|",String(x.match||"").slice(0,30),"|",String(x.text).slice(0,110).replace(/\n/g," ")));
-            '
-            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -c "mod_unquoted" | sed 's/^/unquoted blocks dropped (recent log): /'
-            node -e 'const s=JSON.parse(require("fs").readFileSync("/opt/babel/data/stats.json","utf8"));const k=Object.keys(s.days).sort().pop();const d=s.days[k];console.log("TODAY msgs",d.msgs,"tr",d.tr)'
+            curl -s -m 8 "https://api.open-meteo.com/v1/forecast?latitude=24.7&longitude=46.7&current=temperature_2m,weather_code" | head -c 300; echo
+            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -c "weather" | sed 's/^/weather errors (recent log): /'
+            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep "weather" | tail -3
