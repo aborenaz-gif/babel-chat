@@ -13,6 +13,8 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            pm2 logs babel --nostream --lines 400 --err 2>/dev/null | grep -o "combo_[a-z0-9]*\|translate[^ ]*\|moderate[^ ]*" | sort | uniq -c
-            pm2 logs babel --nostream --lines 400 --err 2>/dev/null | grep "combo" | tail -4 | cut -c1-220
-            ls -la --time-style=+%H:%M ~/.pm2/logs/ | grep babel
+            cd /opt/babel && node -e '
+            const s=JSON.parse(require("fs").readFileSync("data/stats.json","utf8"));const ks=Object.keys(s.days).sort().slice(-3);
+            const cc={},lg={};let tot=0;for(const k of ks){const d=s.days[k];for(const [c,n] of Object.entries(d.countries||{})){cc[c]=(cc[c]||0)+n;tot+=n}for(const [l,n] of Object.entries(d.langs||{}))lg[l]=(lg[l]||0)+n}
+            console.log("DAYS",ks.join(","),"JOINS",tot);console.log("LANGS",JSON.stringify(Object.entries(lg).sort((a,b)=>b[1]-a[1])));
+            console.log("CC",JSON.stringify(Object.entries(cc).sort((a,b)=>b[1]-a[1]).slice(0,70)));'
