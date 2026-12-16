@@ -477,7 +477,7 @@ async function claudeCombo(text, from, targets, context, check) {
   }
   return { block, tr };
 }
-async function onMessage(c, text) {
+async function onMessage(c, text, re = null) {
   const room = rooms.get(c.room);
   if (!room) return;
   const now = Date.now();
@@ -527,7 +527,7 @@ async function onMessage(c, text) {
   if (!rooms.get(c.room)) return;
   room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
   for (const o of room) send(o, m);
   await Promise.all(targets.map(async lang => {
     let out = ready[lang] ?? null, err = false;
@@ -822,7 +822,7 @@ wss.on("connection", (ws, req) => {
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
-    else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t); }
+    else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; } } seen(c); }
     else if (m.t === "leave") leave(c);
