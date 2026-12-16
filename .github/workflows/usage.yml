@@ -1,5 +1,5 @@
 name: Usage report
-# Prints message and translation totals from the server. Nothing secret.
+# Prints the last-24-hours country list from the server. Nothing secret.
 on:
   push:
     branches: [usage]
@@ -14,10 +14,10 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
             cd /opt/babel && node -e '
-            const s=JSON.parse(require("fs").readFileSync("data/stats.json","utf8"));
-            console.log("TOTAL",JSON.stringify(s.total)); const d=s.days[Object.keys(s.days).sort().pop()]; console.log("NOW tr",d.tr,"fail",d.trFail,"msgs",d.msgs,"flags",JSON.stringify(d.flags||{}));
-            for (const [k,v] of Object.entries(s.days).sort()) console.log("DAY",k,"msgs",v.msgs,"tr",v.tr,"fail",v.trFail,"joins",v.joins);
+            const L=JSON.parse(require("fs").readFileSync("data/live24.json","utf8"));
+            const cut=new Date(Date.now()-24*3600e3).toISOString().slice(0,13);
+            const cc=new Set(),v=new Set();
+            for(const [k,b] of Object.entries(L)){ if(k<cut) continue; Object.keys(b.cc).forEach(x=>cc.add(x)); b.v.forEach(x=>v.add(x)); }
+            console.log("HOURS",Object.keys(L).length,"PEOPLE",v.size,"COUNTRIES",cc.size);
+            console.log("LIST",[...cc].sort().join(" "));
             '
-            grep -E '^(TRANSLATOR|TRANSLATE_MODEL)=' .env | sed 's/=.*claude.*/=claude/' || true
-            node -e 'const s=JSON.parse(require("fs").readFileSync("/opt/babel/data/stats.json","utf8"));const d=s.days[Object.keys(s.days).sort().pop()];console.log("LATER tr",d.tr,"fail",d.trFail,"msgs",d.msgs)'
-            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep "combo_format" | tail -8 | cut -c1-200; echo "since restart: $(pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -c combo_format)"; pm2 describe babel | grep -E "uptime"
