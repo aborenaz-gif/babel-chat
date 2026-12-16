@@ -72,7 +72,7 @@ let settings = { ...DEFAULTS, ...readJSON("settings.json", {}) };
 // languages added after the dashboard saved its list are switched on once; one switched off later stays off
 { const known = settings.langsKnown || ["ar", "en", "es", "fr", "tr", "ur", "hi", "id", "pt", "de", "ru", "zh", "ja", "ko"];
   for (const l of Object.keys(LANGS)) if (!known.includes(l) && !settings.languages.includes(l)) settings.languages.push(l);
-  settings.langsKnown = Object.keys(LANGS); }
+  if (JSON.stringify(settings.langsKnown) !== JSON.stringify(Object.keys(LANGS))) { settings.langsKnown = Object.keys(LANGS); writeJSON("settings.json", settings); } }
 const saveSettings = () => writeJSON("settings.json", settings);
 
 /* ---------------- stats ---------------- */
@@ -283,7 +283,8 @@ function resume(c, r) {
   if (room.size >= settings.roomSize) return false;
   rooms.set(r.room, room);
   c.id = r.id; c.room = r.room; room.add(c); markLonely(room, Date.now());
-  if (ghost) { c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
+  c.resumedAt = Date.now();   // typing done before a reconnect (a deploy, a network blip) was seen by the old connection
+  if (ghost) { c.lastTyping = ghost.lastTyping; c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
   send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
   if (ghost && ghost.buf) for (const o of ghost.buf) send(c, o);           // what they missed while away
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
@@ -839,7 +840,7 @@ function botCheck(c, text, room) {
     flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind, match, text, strikes: strikesOf(c.ip), others: room.size - 1, bot: true, kicked: false });
     flagsDirty = true; const d = today(); d.flags ||= {}; d.flags[kind] = (d.flags[kind] || 0) + 1;
   };
-  if (!c.lastTyping || now - c.lastTyping > 60000) flag("bot_notype", "");
+  if ((!c.lastTyping || now - c.lastTyping > 60000) && !(c.resumedAt && now - c.resumedAt < 60000)) flag("bot_notype", "");
   const norm = text.toLowerCase().replace(/\s+/g, " ").trim();
   if (norm.length >= 12) {
     const k = c.ip + "|" + norm, e = seenText.get(k) || { rooms: new Set(), at: now };
