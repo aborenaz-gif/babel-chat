@@ -13,8 +13,5 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            cd /opt/babel && node -e '
-            const s=JSON.parse(require("fs").readFileSync("data/stats.json","utf8"));const ks=Object.keys(s.days).sort().slice(-3);
-            const cc={},lg={};let tot=0;for(const k of ks){const d=s.days[k];for(const [c,n] of Object.entries(d.countries||{})){cc[c]=(cc[c]||0)+n;tot+=n}for(const [l,n] of Object.entries(d.langs||{}))lg[l]=(lg[l]||0)+n}
-            console.log("DAYS",ks.join(","),"JOINS",tot);console.log("LANGS",JSON.stringify(Object.entries(lg).sort((a,b)=>b[1]-a[1])));
-            console.log("CC",JSON.stringify(Object.entries(cc).sort((a,b)=>b[1]-a[1]).slice(0,70)));'
+            sleep 20; curl -s http://127.0.0.1:3010/ | grep -o '"th","[^"]*"' | head -1
+            cd /opt/babel && node -e 'const s=JSON.parse(require("fs").readFileSync("data/settings.json","utf8"));console.log("languages",(s.languages||[]).join(","))'
