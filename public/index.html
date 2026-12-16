@@ -216,7 +216,7 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .tflags{display:inline-flex;gap:4px}.tflags .fl{width:18px;height:13px;border-radius:3px}
 .foot{display:flex;align-items:center;gap:6px;margin:0 6px;align-self:flex-start}.me .foot{align-self:flex-end}
 .vt{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:13px;padding:1px 9px;font:inherit;font-size:13px;line-height:1.5;cursor:pointer}
-.vt b{font-size:12px;font-weight:700;color:var(--ink)}.vt.on{background:var(--ink);border-color:var(--ink)}.vt.on b{color:var(--bg)}.vt.dn.on{background:#9a3b2a;border-color:#9a3b2a}.vt.dn.on b{color:#fff}.vt:disabled{cursor:default;opacity:.85}.vt:not(:disabled):active{transform:scale(.92)}
+.vt b{font-size:12px;font-weight:700;color:var(--ink)}.vt.z b{color:var(--mut);font-weight:600}.vt.on{background:var(--ink);border-color:var(--ink)}.vt.on b{color:var(--bg)}.vt.dn.on{background:#9a3b2a;border-color:#9a3b2a}.vt.dn.on b{color:#fff}.vt:disabled{cursor:default;opacity:.85}.vt:not(:disabled):active{transform:scale(.92)}
 .rl{align-self:flex-start;margin:0;padding:2px 2px;border:0;background:none;color:var(--mut,#8a8f9c);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;gap:4px;align-items:center;opacity:.85}
 .rl svg{flex:none}[dir=rtl] .rl svg{transform:scaleX(-1)}
 .rl:hover,.rl:active{color:var(--fg,inherit);opacity:1}.me .rl{align-self:flex-end}
@@ -554,7 +554,7 @@ function quoteEl(id){const o=msgById(id),q=h("a","qt"+(o?"":" gone"));
   q.onclick=e=>{e.preventDefault();const el=document.getElementById("m-"+id);if(!el)return;el.scrollIntoView({behavior:"smooth",block:"center"});el.classList.remove("hl");void el.offsetWidth;el.classList.add("hl")};return q}
 const votes=new Map();   // message id -> {up, dn, mine}
 function footEl(m){const f=h("div","foot");f.append(replyLink(m.id));const v=votes.get(m.id)||{up:0,dn:0,mine:0},own=m.from===me;
-  [[1,"👍",v.up],[-1,"👎",v.dn]].forEach(([k,ic,n])=>{if(own&&!n)return;const b=h("button","vt"+(k<0?" dn":"")+(v.mine===k?" on":""));b.type="button";b.append(ic);if(n){const c=h("b",null,String(n));b.append(c)}
+  [[1,"👍",v.up],[-1,"👎",v.dn]].forEach(([k,ic,n])=>{const b=h("button","vt"+(k<0?" dn":"")+(v.mine===k?" on":"")+(n?"":" z"));b.type="button";b.append(ic,h("b",null,String(n||0)));
     if(own)b.disabled=true;else b.onclick=()=>{const nv=v.mine===k?0:k;out({t:"vote",id:m.id,v:nv})};f.append(b)});return f}
 const RARR='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
 function replyLink(id){const b=h("button","rl");b.innerHTML=RARR;b.append(t().rb);b.type="button";b.onclick=()=>setReply(id);return b}
