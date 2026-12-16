@@ -59,6 +59,7 @@ const DEFAULTS = {
   noRematch: true,
   diverseRooms: true,
   maxSameCountry: 1,
+  showWeather: true,   // show the weather where each person is, next to their local time
   showTime: true,       // show each person's local time (from their device clock) in the chat
   showCity: true,       // show the approximate city (from IP) next to the country in chats
   kickAfter: 3,         // blocked messages before a user is removed (0 = never)
@@ -258,7 +259,7 @@ function arCity(city) {
 }
 const place = c => settings.showCity === false ? {} : { city: c.city || "", cityAr: arCity(c.city), region: c.region || "", regionAr: arCity(c.region) };
 const clock = c => settings.showTime === false || !c.tz ? {} : { tz: c.tz };
-const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}) }));
+const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}) }));
 
 function leave(c) {
   const room = c.room && rooms.get(c.room);
@@ -527,7 +528,7 @@ async function onMessage(c, text, re = null) {
   if (!rooms.get(c.room)) return;
   room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
   for (const o of room) send(o, m);
   await Promise.all(targets.map(async lang => {
     let out = ready[lang] ?? null, err = false;
@@ -685,6 +686,7 @@ async function admin(req, res, p) {
     if (typeof b.noRematch === "boolean") n.noRematch = b.noRematch;
     if (typeof b.showCity === "boolean") n.showCity = b.showCity;
     if (typeof b.showTime === "boolean") n.showTime = b.showTime;
+    if (typeof b.showWeather === "boolean") n.showWeather = b.showWeather;
     if (Number.isInteger(b.kickAfter) && b.kickAfter >= 0 && b.kickAfter <= 50) n.kickAfter = b.kickAfter;
     if (Number.isInteger(b.kickMinutes) && b.kickMinutes >= 1 && b.kickMinutes <= 1440) n.kickMinutes = b.kickMinutes;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
@@ -763,6 +765,22 @@ function countryOf(req) {
   const ip = ipOf(req);
   try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
 }
+function llOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 && Array.isArray(g.ll) ? g.ll.map(v => Math.round(v * 10) / 10) : null; } catch { return null; } }
+// Weather next to each person's local time: Open-Meteo (free, no key), one lookup per ~10 km cell, kept 30 minutes
+const wxCache = new Map(), wxBusy = new Set();
+function wxKey(c) { return c.ll ? c.ll.join(",") : ""; }
+function wxWarm(c) {
+  const k = wxKey(c); if (!k || settings.showWeather === false || wxBusy.has(k)) return;
+  const hit = wxCache.get(k); if (hit && Date.now() - hit.at < (hit.fail ? 6e5 : 18e5)) return;
+  if (process.env.MOCK_WEATHER) { wxCache.set(k, { at: Date.now(), t: Math.round(c.ll[0] % 40), w: [0, 2, 61, 71][Math.abs(Math.round(c.ll[1])) % 4] }); return; }
+  wxBusy.add(k); const [la, lo] = c.ll;
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code`, { signal: AbortSignal.timeout(6000) })
+    .then(r => r.ok ? r.json() : Promise.reject(new Error("http " + r.status)))
+    .then(j => { const t = j && j.current && j.current.temperature_2m, w = j && j.current && j.current.weather_code; if (typeof t !== "number") throw new Error("shape"); wxCache.set(k, { at: Date.now(), t: Math.round(t), w: Number.isInteger(w) ? w : 0 }); })
+    .catch(e => { wxCache.set(k, { at: Date.now(), fail: true }); console.error("weather", String(e.message).slice(0, 80)); })
+    .finally(() => { wxBusy.delete(k); if (wxCache.size > 5000) wxCache.delete(wxCache.keys().next().value); });
+}
+const wx = c => { if (settings.showWeather === false) return {}; const h = wxCache.get(wxKey(c)); if (!h || h.fail) { wxWarm(c); return {}; } if (Date.now() - h.at > 18e5) wxWarm(c); return { wx: { t: h.t, w: h.w } }; };
 function cityOf(req) { try { const g = geoip.lookup(ipOf(req)); return g && g.city && g.area <= 200 ? String(g.city).slice(0, 40) : ""; } catch { return ""; } }
 // a page from our own site always sends its Origin; a script talking to /ws directly usually does not
 function originOk(req) {
@@ -801,8 +819,8 @@ wss.on("connection", (ws, req) => {
     const ip = ipOf(req), n = [...clients].filter(o => o.ip === ip && !o.gone).length;
     if (n >= (settings.maxPerIp ?? 4) && !founderOf(req)) { ws.close(4429, "too_many"); return; }
   }
-  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), ...geoOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
-  c.strikes = strikesOf(c.ip);
+  const c = { ws, id: crypto.randomBytes(4).toString("hex"), lang: "en", cc: countryOf(req), ip: ipOf(req), city: cityOf(req), ll: llOf(req), ...geoOf(req), founder: founderOf(req), room: null, stamps: [], alive: true };
+  c.strikes = strikesOf(c.ip); wxWarm(c);
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
   const h = hourOf(); if (clients.size > d.online[h]) d.online[h] = clients.size;
@@ -816,7 +834,7 @@ wss.on("connection", (ws, req) => {
       // the device's time zone name (Asia/Riyadh, Asia/Kuwait...) names a country; a VPN or
       // iCloud Private Relay changes the IP but not the clock, so when the two disagree the zone wins
       c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)];
-      if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; }
+      if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; }
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
@@ -824,7 +842,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
-    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; } } seen(c); }
+    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
