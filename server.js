@@ -35,6 +35,7 @@ const LANGS = {
   ar: "Arabic", en: "English", es: "Spanish", fr: "French", tr: "Turkish", ur: "Urdu",
   hi: "Hindi", id: "Indonesian", pt: "Portuguese", de: "German", ru: "Russian",
   zh: "Chinese (Simplified)", ja: "Japanese", ko: "Korean",
+  th: "Thai", vi: "Vietnamese", fa: "Persian (Farsi)", ms: "Malay", tl: "Filipino (Tagalog)",
 };
 
 /* ---------------- json files ---------------- */
@@ -68,6 +69,10 @@ const DEFAULTS = {
   aiModeration: true,   // Claude checks each message for sexual, abusive or harassing content (needs a Claude key)     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
 let settings = { ...DEFAULTS, ...readJSON("settings.json", {}) };
+// languages added after the dashboard saved its list are switched on once; one switched off later stays off
+{ const known = settings.langsKnown || ["ar", "en", "es", "fr", "tr", "ur", "hi", "id", "pt", "de", "ru", "zh", "ja", "ko"];
+  for (const l of Object.keys(LANGS)) if (!known.includes(l) && !settings.languages.includes(l)) settings.languages.push(l);
+  settings.langsKnown = Object.keys(LANGS); }
 const saveSettings = () => writeJSON("settings.json", settings);
 
 /* ---------------- stats ---------------- */
@@ -454,7 +459,7 @@ const squash = t => String(t || "").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "
 const quoted = (text, ev) => { const e = squash(ev); return e.length >= 2 && squash(text).includes(e); };
 const hasLetters = t => /\p{L}/u.test(t);
 const SCRIPT = { ar: /\p{Script=Arabic}/u, ur: /[\p{Script=Arabic}\p{Script=Latin}]/u, hi: /[\p{Script=Devanagari}\p{Script=Latin}]/u, ru: /\p{Script=Cyrillic}/u,
-  zh: /\p{Script=Han}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, ko: /\p{Script=Hangul}/u };
+  zh: /\p{Script=Han}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, ko: /\p{Script=Hangul}/u, th: /\p{Script=Thai}/u, fa: /\p{Script=Arabic}/u };
 const LATIN = /\p{Script=Latin}/u;
 function offScript(text, lang) {   // most letters are in a script the chosen language does not use
   const re = SCRIPT[lang] || LATIN; let n = 0, ok = 0;
