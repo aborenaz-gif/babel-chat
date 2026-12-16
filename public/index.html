@@ -61,7 +61,9 @@ header{display:flex;align-items:center;gap:8px;padding:calc(14px + env(safe-area
 .on i{width:7px;height:7px;flex:none;border-radius:50%;background:#22b35e;box-shadow:0 0 0 3px rgba(34,179,94,.2);animation:onp 2s infinite}
 @keyframes onp{50%{box-shadow:0 0 0 5px rgba(34,179,94,0)}}
 .on span{font-weight:500}
-header{gap:10px}.brand{min-width:0}.brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{gap:10px}.brand{min-width:0}.brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px;transition:max-width .55s ease,opacity .3s ease}
+/* inside a chat the name folds away and only the icon stays, leaving the room to the live line */
+body.inchat .brand{gap:0}body.inchat .brand span{max-width:0;opacity:0}
 @media(max-width:380px){.brand{font-size:14px!important;gap:6px!important}.brand img{width:26px!important;height:26px!important}.on{padding:4px 7px!important;font-size:12px!important}.pill,.ib{height:34px!important}.ib{width:34px!important}}
 @media(max-width:430px){.on{gap:4px}.on i{display:none}.tools{gap:6px}.pill,.ib{height:36px}.ib{width:36px}.pill{padding:0 10px}.brand{gap:7px;font-size:15px}.brand img{width:28px;height:28px}.on{padding:4px 8px}}
 .hs{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;gap:8px;font-size:13.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
@@ -71,7 +73,9 @@ header{gap:10px}.brand{min-width:0}.brand span{overflow:hidden;text-overflow:ell
 .hsT.out{opacity:0;transform:translateY(-6px)}
 .hsT b{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
 .hsT .fl{width:18px;height:13px}
-.hsT .msn{font-weight:600;color:var(--ink)}.hsT .sep{opacity:.5}
+.hsT .msn{font-weight:600;color:var(--ink)}
+.hsT.mq{text-overflow:clip;display:block}
+.hsT.mq .msn{display:inline-block;white-space:nowrap;will-change:transform}.hsT .sep{opacity:.5}
 .hs.off{visibility:hidden}
 header.hs-on .on{display:none!important}
 .notice{margin:0 auto 6px;font-size:13px;color:var(--mut);text-align:center;max-width:60ch}
@@ -395,6 +399,10 @@ function drawDay(){if(!DAY)return;const x=t();
   const S=$("#tStats");if(!S)return;S.hidden=!DAY.people;S.textContent="";
   S.append(part(x.st1,{p:DAY.people,c:DAY.countries},"s"));if(DAY.translated)S.append(part(x.st2,{t:DAY.translated},"s"))}
 const wide=()=>hsMode>=0&&!$("#hs").hidden;
+document.querySelector(".brand span").addEventListener("transitionend",e=>{if(e.propertyName!=="max-width"||!DAY)return;
+  const T=$("#hsT"),H=$("#hs");
+  if(hsTick&&T.scrollWidth>H.clientWidth-18&&!T.classList.contains("mq")){clearTimeout(hsTick);hsTick=0;T.classList.remove("out");T.style.maxWidth="";T.style.direction="";statsAt=Date.now()}   // the name came back and the line no longer fits: back to the numbers
+  if(!hsTick)drawHs()});
 let hsW=0;try{new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w!==hsW){hsW=w;if(DAY&&!hsTick)drawHs()}}).observe(document.querySelector("header"))}catch(e){}
 const tq=[];let statsAt=Date.now(),tqT=0;
 const tickMsg=(cc,tpl)=>{const s=document.createElement("span");s.style.display="contents";s.append(fl("en",cc),(tpl||t().tick).replace("{c}",cName(cc)));return s};
@@ -406,12 +414,21 @@ function tickRun(){clearTimeout(tqT);if(hsTick||!tq.length)return;const wait=sta
 let msT=0;
 function missionRun(){clearTimeout(msT);msT=setTimeout(missionRun,1000);
   if(hsTick||tq.length||!wide()||Date.now()-statsAt<9000)return;
-  const T=$("#hsT"),H=$("#hs"),txt=MISSION[lang]||MISSION.en;T.classList.add("out");
-  hsTick=setTimeout(()=>{T.textContent="";const s=h("span","msn",txt);s.dir="auto";T.append(s);
-    if(T.scrollWidth>H.clientWidth-18){T.textContent="";const s2=h("span","msn",MISSION_S[lang]||MISSION_S.en);s2.dir="auto";T.append(s2)}   // the short wording
-    if(T.scrollWidth>H.clientWidth-18){hsTick=0;drawHs();T.classList.remove("out");statsAt=Date.now();return}   // no room for it here: keep the numbers
+  const T=$("#hsT"),H=$("#hs"),room=()=>H.clientWidth-18;T.classList.add("out");
+  const put=txt=>{T.textContent="";const s=h("span","msn",txt);s.dir="auto";T.append(s);return s};
+  const back=()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.classList.remove("mq");T.style.maxWidth="";T.style.direction="";T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)};
+  hsTick=setTimeout(()=>{let s=put(MISSION[lang]||MISSION.en),stay=6000;
+    if(T.scrollWidth>room())s=put(MISSION_S[lang]||MISSION_S.en);   // the short wording
+    if(T.scrollWidth>room()){
+      if(room()<70){hsTick=0;drawHs();T.classList.remove("out");statsAt=Date.now();return}   // too tight even to scroll: keep the numbers
+      // still too long: show the full sentence and let it glide past, like a news ticker
+      s=put(MISSION[lang]||MISSION.en);T.classList.add("mq");T.style.maxWidth=room()+"px";
+      const rtl=getComputedStyle(s).direction==="rtl";T.style.direction=rtl?"rtl":"ltr";   // start from the sentence's own beginning
+      const dist=s.scrollWidth-room(),ms=Math.max(2500,dist/45*1000);
+      s.animate([{transform:"translateX(0)"},{transform:"translateX("+(rtl?dist:-dist)+"px)"}],{duration:ms,delay:1200,easing:"linear",fill:"forwards"});
+      stay=1200+ms+1800}
     T.classList.remove("out");
-    hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)},6000)},350)}
+    hsTick=setTimeout(back,stay)},350)}
 missionRun();
 function tick(cc){if(!cc)return;
   if(wide()){if(!tq.includes(cc)){tq.push(cc);if(tq.length>2)tq.shift()}tickRun();return}
