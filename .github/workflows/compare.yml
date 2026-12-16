@@ -12,7 +12,7 @@ jobs:
           host: ${{ secrets.DO_HOST }}
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
-          source: "server.js,tools/compare.mjs"
+          source: "server.js,tools/modtest.mjs"
           target: "/tmp/cmp"
       - uses: appleboy/ssh-action@v1.0.3
         with:
@@ -21,5 +21,5 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           command_timeout: 10m
           script: |
-            cd /tmp/cmp && node tools/compare.mjs /tmp/cmp/server.js /tmp/cmp/server.js
+            cd /tmp/cmp && node tools/modtest.mjs /tmp/cmp/server.js
             rm -rf /tmp/cmp
