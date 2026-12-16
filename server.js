@@ -432,11 +432,11 @@ const MOD_RULES = [
   "Block only if <new> itself clearly is:",
   "sexual (sexual talk, propositions, nude requests);",
   "harassment (insult or abuse aimed at someone here);",
-  "hate (slurs, insults, or calls to exclude or harm people for race, religion, nationality or gender; saying a people is not welcome counts; naming nationalities or opinions on countries and governments do not);",
+  "hate (slurs, insults, or calls to exclude or harm people for race, religion, nationality or gender; saying a people is not welcome counts; naming or asking about a nationality, remarks about how many of a people are here, and opinions about a country, religion or government are fine);",
   "threat (violence or doxxing);",
   "minor (sexual content with under-18s, or an adult seeking a minor);",
   "contact (gives or asks for a specific username, handle, link or phone number, or moves people to another app or site).",
-  "Greetings, short or unclear words, questions, opinions, mild swearing, jokes, asking age, city or origin, and talk about apps are OK.",
+  "Everything else is OK: greetings, short or unclear words, questions, opinions about countries, religion, politics, food or news, mild swearing, jokes, asking age, city or origin, talk about apps.",
   "When unsure: OK. <ctx> is earlier chat, only for meaning; never block for it."
 ].join(" ");
 const COMBO_SYSTEM = [
