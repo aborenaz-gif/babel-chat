@@ -316,7 +316,7 @@ function countVisit(req) {
 }
 /* Games centre: rounds of "Would you rather?" and "Guess the country" in game rooms, 20 seconds each,
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
-const ROUND_MS = 20000, BREAK_MS = 6000;
+const ROUND_MS = 12000, BREAK_MS = 5000;
 function gamePick(room) {
   const kind = (room.gN || 0) % 2 ? "guess" : "wyr", list = kind === "wyr" ? WYR : GUESS;
   const used = (room.gUsed ||= { wyr: [], guess: [] })[kind];
@@ -334,7 +334,7 @@ function gameStart(room) {
 }
 function gameSync(room, c) {
   const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
-  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
+  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
   if (g.done) send(c, gameResult(room));
 }
 function gameResult(room) {
