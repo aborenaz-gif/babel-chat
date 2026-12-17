@@ -332,7 +332,7 @@ setInterval(() => {
   const old = peakKey(Date.now() - 400 * 864e5); for (const k of Object.keys(gHours)) if (k < old) delete gHours[k];
   writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ);
 }, 60000);
-const ROUND_MS = 12000, BREAK_MS = 15000, MATCH = 12, WIN_MS = 7000;   // a match is 12 quiz rounds; a right answer is 10 points, up to 5 more for speed
+const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 12, WIN_MS = 15000;   // a match is 12 quiz rounds (5 s between them, the winner card stays 15 s); a right answer is 10 points, up to 5 more for speed
 const KINDS = ["emoji", "flag", "cap", "trivia", "tf"];
 function gamePick(room) {   // the kinds take turns; inside a kind, no question comes back until all of them have been asked
   const kind = KINDS[(room.gN || 0) % KINDS.length], ids = ALL.filter(x => x.k === kind).map(x => x.id);
@@ -381,7 +381,7 @@ function gameEnd(room) {
   if ((room.gi || 0) >= MATCH) {   // the match is over: the winner card, then the scores start again
     const present = [...room].map(o => o.id), sc = room.scores || {}, top = Math.max(0, ...present.map(id => sc[id] || 0));
     g.win = { t: "gwin", scores: Object.fromEntries(present.map(id => [id, sc[id] || 0])), winners: top > 0 ? present.filter(id => (sc[id] || 0) === top) : [], top, of: MATCH };
-    g.next = Date.now() + BREAK_MS + WIN_MS; room.gReset = true;
+    g.next = Date.now() + 2500 + WIN_MS; room.gReset = true;   // the winner card comes 2.5 s after the last answer and stays WIN_MS
     const d = today().games; if (d) d.matches = (d.matches || 0) + 1; gNote("matches");
     setTimeout(() => { if (room.g === g) for (const o of room) send(o, g.win); }, 2500);
   }
