@@ -60,6 +60,8 @@ const DEFAULTS = {
   noRematch: true,
   diverseRooms: true,
   maxSameCountry: 1,
+  dailyBudget: 0,      // US$ a day for Claude; 0 = no limit. Past it the dashboard turns red
+  budgetStop: false,   // and with this on, Claude calls stop for the rest of the day (messages go untranslated)
   showWeather: true,   // show the weather where each person is, next to their local time
   showTime: true,       // show each person's local time (from their device clock) in the chat
   showCity: true,       // show the approximate city (from IP) next to the country in chats
@@ -203,6 +205,7 @@ const engines = {
   },
   async claude(text, from, to) {
     if (!settings.claudeKey) throw new Error("no_key");
+    if (overBudget()) throw new Error("budget");
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -214,7 +217,7 @@ const engines = {
       signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) throw new Error("claude_" + r.status);
-    const j = await r.json();
+    const j = await r.json(); noteUse(j.usage, "tr");
     const raw = (j.content || []).map(c => c.text || "").join("").trim();
     const tags = [...raw.matchAll(/<t>([\s\S]*?)<\/t>/g)];
     let out = tags.length ? tags[tags.length - 1][1].trim() : raw.replace(/<\/?(msg|t)>/g, "").trim();
@@ -231,6 +234,16 @@ const cache = new Map(Object.entries(readJSON("tcache.json", {})).filter(([k, v]
 let cacheDirty = false;
 function cachePut(key, out) { if (cache.size > 8000) cache.delete(cache.keys().next().value); cache.set(key, out); cacheDirty = true; }
 setInterval(() => { if (cacheDirty) { writeJSON("tcache.json", Object.fromEntries(cache)); cacheDirty = false; } }, 60000);
+// every Claude call's token use, per day: calls, uncached input, cache reads, cache writes, output, and the cost it adds up to
+const PRICE = { in: 0.10, cr: 0.01, cw: 0.125, out: 0.50 };   // US$ per million tokens, Claude Haiku 5.5 (cache read 0.1x, 5-minute cache write 1.25x)
+const aiCost = a => a ? (a.in * PRICE.in + a.cr * PRICE.cr + a.cw * PRICE.cw + a.out * PRICE.out) / 1e6 : 0;
+let budgetWarned = "";
+function noteUse(u, kind) {
+  if (!u) return; const d = today(), a = (d.ai ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0, combo: 0, mod: 0, tr: 0 });
+  a.calls++; a[kind] = (a[kind] || 0) + 1; a.in += u.input_tokens || 0; a.cr += u.cache_read_input_tokens || 0; a.cw += u.cache_creation_input_tokens || 0; a.out += u.output_tokens || 0;
+  if (settings.dailyBudget > 0 && aiCost(a) >= settings.dailyBudget && budgetWarned !== dayKey()) { budgetWarned = dayKey(); console.error("budget reached", aiCost(a).toFixed(2), "of", settings.dailyBudget); }
+}
+const overBudget = () => settings.budgetStop && settings.dailyBudget > 0 && aiCost(today().ai) >= settings.dailyBudget;
 async function translate(text, from, to, engine = settings.translator) {
   if (from === to) return text;
   if (engine === "off") throw new Error("off");
@@ -419,7 +432,7 @@ const AI_CATS = ["sexual", "harassment", "hate", "threat", "minor", "contact"];
 const modCache = new Map(Object.entries(readJSON("mcache.json", {})).filter(([, v]) => !v));   // saved blocks are dropped: only "fine" is kept
 let modDirty = false; setInterval(() => { if (modDirty) { writeJSON("mcache.json", Object.fromEntries(modCache)); modDirty = false; } }, 60000);
 async function aiModerate(text, context) {
-  if (settings.aiModeration === false || !settings.claudeKey) return null;
+  if (settings.aiModeration === false || !settings.claudeKey || overBudget()) return null;
   const key = text.toLowerCase();
   if (modCache.has(key)) return modCache.get(key);
   const system = [
@@ -437,7 +450,7 @@ async function aiModerate(text, context) {
       signal: AbortSignal.timeout(3500),
     });
     if (!r.ok) throw new Error("mod_" + r.status);
-    const j = await r.json();
+    const j = await r.json(); noteUse(j.usage, "mod");
     const raw = (j.content || []).map(c => c.text || "").join("");
     const o = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
     const res = o.block && AI_CATS.includes(o.cat) && quoted(text, o.quote) ? { kind: "ai_" + o.cat, match: String(o.quote || "").slice(0, 80) } : false;
@@ -481,6 +494,7 @@ function offScript(text, lang) {   // most letters are in a script the chosen la
   return n >= 2 && ok / n < 0.5;
 }
 async function claudeCombo(text, from, targets, context, check) {
+  if (overBudget()) throw new Error("budget");
   const langs = targets.map(l => l + "=" + LANGS[l]).join(", ");
   const ctx = check ? context.slice(-3).map(m => "<ctx>" + m + "</ctx>").join("\n") + "\n" : "";
   const user = ctx + `<new lang="${LANGS[from]}">${text}</new>\n` + (targets.length ? "Codes: " + langs : "No translation needed.") + (check ? "" : "\nAlready checked: answer OK.");
@@ -491,7 +505,7 @@ async function claudeCombo(text, from, targets, context, check) {
     signal: AbortSignal.timeout(6000),
   });
   if (!r.ok) throw new Error("combo_" + r.status);
-  const j = await r.json();
+  const j = await r.json(); noteUse(j.usage, "combo");
   if (j.usage) { const u = comboUse; u.n++; u.in += j.usage.input_tokens || 0; u.cr += j.usage.cache_read_input_tokens || 0; u.cw += j.usage.cache_creation_input_tokens || 0; u.out += j.usage.output_tokens || 0;
     if (u.n % 500 === 0) console.log("combo_usage", JSON.stringify(u)); }
   const raw = (j.content || []).map(c => c.text || "").join("").trim();
@@ -641,6 +655,7 @@ function statsPayload() {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
+    ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
     total: stats.total, last7, month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
     uptime: Math.round(process.uptime()),
@@ -736,6 +751,8 @@ async function admin(req, res, p) {
     if (typeof b.showTime === "boolean") n.showTime = b.showTime;
     if (typeof b.showWeather === "boolean") n.showWeather = b.showWeather;
     if (Number.isInteger(b.kickAfter) && b.kickAfter >= 0 && b.kickAfter <= 50) n.kickAfter = b.kickAfter;
+    if (typeof b.dailyBudget === "number" && b.dailyBudget >= 0 && b.dailyBudget <= 10000) n.dailyBudget = b.dailyBudget;
+    if (typeof b.budgetStop === "boolean") n.budgetStop = b.budgetStop;
     if (Number.isInteger(b.kickMinutes) && b.kickMinutes >= 1 && b.kickMinutes <= 1440) n.kickMinutes = b.kickMinutes;
     if (typeof b.diverseRooms === "boolean") n.diverseRooms = b.diverseRooms;
     if (Number.isInteger(b.maxSameCountry) && b.maxSameCountry >= 1 && b.maxSameCountry <= 8) n.maxSameCountry = b.maxSameCountry;
