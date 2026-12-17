@@ -222,9 +222,13 @@ setInterval(() => { if (cacheDirty) { writeJSON("tcache.json", Object.fromEntrie
 const PRICE = { in: 0.10, cr: 0.01, cw: 0.125, out: 0.50 };   // US$ per million tokens, Claude Haiku 5.5 (cache read 0.1x, 5-minute cache write 1.25x)
 const aiCost = a => a ? (a.in * PRICE.in + a.cr * PRICE.cr + a.cw * PRICE.cw + a.out * PRICE.out) / 1e6 : 0;
 let budgetWarned = "";
+// the same per hour, Riyadh time ("2026-12-17T15"), kept 400 days for the Claude cost page
+const aiHours = readJSON("aihours.json", {});
+let aiHoursDirty = false;
 function noteUse(u, kind) {
   if (!u) return; const d = today(), a = (d.ai ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0, combo: 0, mod: 0, tr: 0 });
-  a.calls++; a[kind] = (a[kind] || 0) + 1; a.in += u.input_tokens || 0; a.cr += u.cache_read_input_tokens || 0; a.cw += u.cache_creation_input_tokens || 0; a.out += u.output_tokens || 0;
+  for (const x of [a, (aiHours[peakKey()] ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0 })]) { x.calls++; x.in += u.input_tokens || 0; x.cr += u.cache_read_input_tokens || 0; x.cw += u.cache_creation_input_tokens || 0; x.out += u.output_tokens || 0; }
+  a[kind] = (a[kind] || 0) + 1; aiHoursDirty = true;
   if (settings.dailyBudget > 0 && aiCost(a) >= settings.dailyBudget && budgetWarned !== dayKey()) { budgetWarned = dayKey(); console.error("budget reached", aiCost(a).toFixed(2), "of", settings.dailyBudget); }
 }
 const overBudget = () => settings.budgetStop && settings.dailyBudget > 0 && aiCost(today().ai) >= settings.dailyBudget;
@@ -675,6 +679,12 @@ async function admin(req, res, p) {
     const wk = Date.now() - 7 * 864e5, recent = ratings.filter(r => r.at > wk);
     return json(res, 200, { count: ratings.length, avg: ratings.length ? sum / ratings.length : null, week: recent.length, weekAvg: recent.length ? recent.reduce((a, r) => a + r.stars, 0) / recent.length : null, dist, items: ratings.slice(-500).reverse() });
   }
+  if (p === "/admin/api/aicost") {   // hourly for the last 48 hours, daily for the rest, each with its cost
+    const hk = peakKey(), from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
+    for (const [k, v] of Object.entries(aiHours)) { if (k >= from) hours[k] = { ...v, cost: aiCost(v) }; const d = (days[k.slice(0, 10)] ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0 }); for (const f in d) d[f] += v[f] || 0; }
+    for (const d of Object.values(days)) d.cost = aiCost(d);
+    return json(res, 200, { hour: hk, hours, days, price: PRICE, budget: settings.dailyBudget || 0 });
+  }
   if (p === "/admin/api/peaks") { notePeak(); return json(res, 200, { peaks, now: clients.size, hour: peakKey() }); }
   if (p === "/admin/api/server") return json(res, 200, serverPayload());
   if (p === "/admin/api/inbox") {
@@ -932,6 +942,12 @@ setInterval(() => {
   for (const k of Object.keys(peaks)) if (k < old) delete peaks[k];
   writeJSON("peaks.json", peaks); peaksDirty = false;
 }, 60000);
+setInterval(() => {
+  if (!aiHoursDirty) return;
+  const old = peakKey(Date.now() - 400 * 864e5);
+  for (const k of Object.keys(aiHours)) if (k < old) delete aiHours[k];
+  writeJSON("aihours.json", aiHours); aiHoursDirty = false;
+}, 60000);
 /* "someone from Brazil just joined" for people on the home page; at most one every 4 seconds */
 let lastTick = 0;
 function ticker(c) {
@@ -947,6 +963,7 @@ const flush = () => {
   try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
   try { writeJSON("ratings.json", ratings); } catch {}
   try { notePeak(); writeJSON("peaks.json", peaks); } catch {}
+  try { writeJSON("aihours.json", aiHours); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
   setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
 };
