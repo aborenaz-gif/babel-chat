@@ -505,9 +505,10 @@ const GEN_FMT = {
 async function askClaude(model, system, user, max = 8000) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, ...NO_THINK, max_tokens: max, system, messages: [{ role: "user", content: user }] }), signal: AbortSignal.timeout(150000),
+    // Haiku turns thinking off with "disabled"; the bigger models want "between_tools" for the same thing
+    body: JSON.stringify({ model, ...(/haiku/.test(model) ? NO_THINK : { thinking: { type: "between_tools" } }), max_tokens: max, system, messages: [{ role: "user", content: user }] }), signal: AbortSignal.timeout(150000),
   });
-  if (!r.ok) throw new Error("gen_" + r.status);
+  if (!r.ok) throw new Error("gen_" + r.status + " " + model + " " + (await r.text().catch(() => "")).slice(0, 160));
   const j = await r.json(); noteUse(j.usage, "gen"); return parseLoose(j);
 }
 async function genBatch(kind, n) {
