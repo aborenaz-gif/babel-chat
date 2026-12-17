@@ -332,7 +332,7 @@ setInterval(() => {
   const old = peakKey(Date.now() - 400 * 864e5); for (const k of Object.keys(gHours)) if (k < old) delete gHours[k];
   writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ);
 }, 60000);
-const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 12, WIN_MS = 7000;   // a match is 12 quiz rounds; a right answer is 10 points, up to 5 more for speed
+const ROUND_MS = 12000, BREAK_MS = 10000, MATCH = 12, WIN_MS = 7000;   // a match is 12 quiz rounds; a right answer is 10 points, up to 5 more for speed
 const KINDS = ["emoji", "flag", "cap", "trivia", "tf"];
 function gamePick(room) {   // the kinds take turns; inside a kind, no question comes back until all of them have been asked
   const kind = KINDS[(room.gN || 0) % KINDS.length], ids = ALL.filter(x => x.k === kind).map(x => x.id);
