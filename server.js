@@ -391,7 +391,7 @@ setInterval(() => {
   }
 }, 1000);
 // the questions in each language: written by Claude once per language, then kept
-const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), BANK_V = crypto.createHash("sha1").update("4" + JSON.stringify(englishBank())).digest("hex").slice(0, 10);
+const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), gbankFail = new Map(), gbankPart = {}, BANK_V = crypto.createHash("sha1").update("4" + JSON.stringify(englishBank())).digest("hex").slice(0, 10);
 async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the same JSON back in the language
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -410,26 +410,28 @@ function getBank(lang) {
   if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])), cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, "[" + lang + "] " + k])) });
   if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
   if (gbankBusy.has(lang)) return gbankBusy.get(lang);
+  if (Date.now() - (gbankFail.get(lang) || 0) < 10 * 60e3) return Promise.resolve(en);   // after a failed try, English for 10 minutes
+  const part = (gbankPart[lang] && gbankPart[lang].v === BANK_V) ? gbankPart[lang] : (gbankPart[lang] = { v: BANK_V, q: {}, head: null });   // pieces already done are kept for the next try
   const job = (async () => {   // in pieces of 25 questions, four at a time; the labels and city names are one more piece
     const rows = en.q.map((r, i) => r.length ? i : -1).filter(i => i >= 0), parts = [];
     for (let i = 0; i < rows.length; i += 25) parts.push(rows.slice(i, i + 25));
-    const q = en.q.map(r => r.length ? null : []);
+    const q = en.q.map((r, i) => r.length ? part.q[i] || null : []);
     const one = async ids => { for (let t = 0; ; t++) { try {
       const b = await claudeJSON(lang, { q: ids.map(i => en.q[i]) });
       if (!Array.isArray(b.q) || b.q.length !== ids.length || b.q.some((r, k) => !Array.isArray(r) || r.length !== en.q[ids[k]].length || r.some(x => typeof x !== "string" || !x))) throw new Error("gbank_shape");
       const wrong = b.q.filter((r, k) => SCRIPT[lang] ? offScript(r.at(-1), lang) : r.at(-1) === en.q[ids[k]].at(-1)).length;
       if (wrong > b.q.length * 0.2) throw new Error("gbank_lang");   // a piece in the wrong language (or left in English) is asked for again
-      ids.forEach((i, k) => q[i] = b.q[k]); return;
+      ids.forEach((i, k) => { q[i] = b.q[k]; part.q[i] = b.q[k]; }); return;
     } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } };
-    const head = (async () => { for (let t = 0; ; t++) { try {
+    const head = part.head ? Promise.resolve(part.head) : (async () => { for (let t = 0; ; t++) { try {
       const b = await claudeJSON(lang, { text: en.text, cities: en.cities });
       if (!b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}") || !b.cities || Object.keys(en.cities).some(k => typeof b.cities[k] !== "string")) throw new Error("gbank_shape_text");
-      return b;
+      part.head = b; return b;
     } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } })();
-    const queue = [...parts]; await Promise.all([head, ...Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); })]);
+    const queue = parts.filter(ids => ids.some(i => !q[i])); await Promise.all([head, ...Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); })]);
     const hb = await head, b = { q, text: hb.text, cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, hb.cities[k]])), v: BANK_V };
     gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
-  })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); return en; }).finally(() => gbankBusy.delete(lang));
+  })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); gbankFail.set(lang, Date.now()); return en; }).finally(() => gbankBusy.delete(lang));
   gbankBusy.set(lang, job); return job;
 }
 function join(c, avoid) {
