@@ -319,6 +319,7 @@ function countVisit(req) {
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
 // games numbers per hour (Riyadh) for the Games page, and per question: how people vote, how often a clue is guessed
 const gHours = readJSON("ghours.json", {}), gQ = readJSON("gq.json", {}); gQ.quiz ||= {};
+queueMicrotask(() => { if (gQ.v !== BANK_V) { gQ.quiz = {}; gQ.v = BANK_V; } });   // question numbers change with the bank, so their counts start again
 let gDirty = false;
 function gNote(f, n = 1) { const h = (gHours[peakKey()] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); h[f] = (h[f] || 0) + n; gDirty = true; }
 setInterval(() => {
