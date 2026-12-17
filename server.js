@@ -297,6 +297,19 @@ function recent(c, now) {
   for (const [k, t] of c.met) if (now - t > MET_MS) c.met.delete(k);
   return c.met;
 }
+/* visitors and page views: first-party cookies mark the day and month a browser was last counted, so a
+   restart loses nothing and no IP is stored. Bots and the dashboard are not counted. */
+const BOT_UA = /bot|crawl|spider|slurp|mediapartners|adsbot|lighthouse|headless|preview|facebookexternalhit|curl|wget|python|monitor/i;
+function countVisit(req) {
+  if (BOT_UA.test(req.headers["user-agent"] || "")) return [];
+  const ck = req.headers.cookie || "", dk = dayKey(), mk = dk.slice(0, 7), d = today();
+  stats.months ||= {}; const m = (stats.months[mk] ||= { views: 0, visitors: 0 });
+  d.views = (d.views || 0) + 1; m.views++;
+  const out = [];
+  if (!new RegExp("(?:^|;\\s*)sa_vd=" + dk).test(ck)) { d.visitors = (d.visitors || 0) + 1; out.push(`sa_vd=${dk}; Path=/; Max-Age=172800; SameSite=Lax; Secure`); }
+  if (!new RegExp("(?:^|;\\s*)sa_vm=" + mk).test(ck)) { m.visitors++; out.push(`sa_vm=${mk}; Path=/; Max-Age=3024000; SameSite=Lax; Secure`); }
+  return out;
+}
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
   { const u = bannedUntil(c); if (u) { leave(c); return send(c, { t: "banned", until: u }); } }
@@ -626,9 +639,9 @@ function statsPayload() {
   const last7 = Array.from({ length: 7 }, (_, i) => { const k = dayKey(Date.now() - (6 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0 }; });
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
-    today: { msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
-    yesterday: { msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
-    total: stats.total, last7,
+    today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
+    yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
+    total: stats.total, last7, month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
     uptime: Math.round(process.uptime()),
   };
@@ -788,7 +801,8 @@ const server = http.createServer(async (req, res) => {
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
-    res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": file.endsWith(".html") ? "no-cache" : "public, max-age=86400", "x-content-type-options": "nosniff", ...(file.endsWith("admin.html") ? { "x-frame-options": "DENY", "x-robots-tag": "noindex" } : {}) });
+    const visit = req.method === "GET" && file.endsWith(".html") && !file.endsWith("admin.html") ? countVisit(req) : [];
+    res.writeHead(200, { ...(visit.length ? { "set-cookie": visit } : {}), "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": file.endsWith(".html") ? "no-cache" : "public, max-age=86400", "x-content-type-options": "nosniff", ...(file.endsWith("admin.html") ? { "x-frame-options": "DENY", "x-robots-tag": "noindex" } : {}) });
     // pages name their scripts and styles with this build's stamp, so a new deploy is never served from an old cached file
     res.end(file.endsWith(".html") ? data.toString("utf8").replace(/((?:src|href)="\/[\w\/.-]+\.(?:js|css))"/g, `$1?v=${BUILD}"`) : data);
   });
