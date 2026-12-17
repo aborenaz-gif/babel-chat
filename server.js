@@ -1,5 +1,6 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
+import { WYR, GUESS, englishBank } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
 // ISO 3166-2 subdivision names (US-TX -> Texas), and the UK's home nations shown as their own place
@@ -272,7 +273,7 @@ function leave(c) {
   if (!room) return;
   room.delete(c);
   for (const o of room) send(o, { t: "left", id: c.id, members: members(room) });
-  if (!room.size) rooms.delete(c.room); else markLonely(room, Date.now());
+  if (!room.size) rooms.delete(c.room); else { markLonely(room, Date.now()); if (room.g && !room.g.done && [...room].every(o => room.g.votes.has(o.id))) gameEnd(room); }
   c.room = null;
 }
 function resume(c, r) {
@@ -286,8 +287,10 @@ function resume(c, r) {
   c.id = r.id; c.room = r.room; room.add(c); markLonely(room, Date.now());
   c.resumedAt = Date.now();   // typing done before a reconnect (a deploy, a network blip) was seen by the old connection
   if (ghost) { c.lastTyping = ghost.lastTyping; c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
-  send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize });
-  if (ghost && ghost.buf) for (const o of ghost.buf) send(c, o);           // what they missed while away
+  room.mode ||= c.mode || "chat";
+  send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize, mode: room.mode });
+  if (ghost && ghost.buf) for (const o of ghost.buf) if (!String(o.t).startsWith("g")) send(c, o);           // what they missed while away (the game state is sent fresh below)
+  if (room.mode === "game") gameSync(room, c);
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
   return true;
 }
@@ -310,6 +313,82 @@ function countVisit(req) {
   if (!new RegExp("(?:^|;\\s*)sa_vd=" + dk).test(ck)) { d.visitors = (d.visitors || 0) + 1; out.push(`sa_vd=${dk}; Path=/; Max-Age=172800; SameSite=Lax; Secure`); }
   if (!new RegExp("(?:^|;\\s*)sa_vm=" + mk).test(ck)) { m.visitors++; out.push(`sa_vm=${mk}; Path=/; Max-Age=3024000; SameSite=Lax; Secure`); }
   return out;
+}
+/* Games centre: rounds of "Would you rather?" and "Guess the country" in game rooms, 20 seconds each,
+   run by the server so everyone in the room sees the same round. A round starts once two people are in. */
+const ROUND_MS = 20000, BREAK_MS = 6000;
+function gamePick(room) {
+  const kind = (room.gN || 0) % 2 ? "guess" : "wyr", list = kind === "wyr" ? WYR : GUESS;
+  const used = (room.gUsed ||= { wyr: [], guess: [] })[kind];
+  if (used.length >= list.length) used.length = 0;
+  let i; do i = Math.floor(Math.random() * list.length); while (used.includes(i));
+  used.push(i); return { kind, item: i };
+}
+function gameStart(room) {
+  const { kind, item } = gamePick(room); room.gN = (room.gN || 0) + 1;
+  let order = null;
+  if (kind === "guess") { order = [0, 1, 2, 3].sort(() => Math.random() - .5); }   // the four countries in a shuffled order, the same for everyone
+  room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), done: false };
+  const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1;
+  for (const o of room) gameSync(room, o);
+}
+function gameSync(room, c) {
+  const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
+  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
+  if (g.done) send(c, gameResult(room));
+}
+function gameResult(room) {
+  const g = room.g, ans = g.kind === "guess" ? g.order.indexOf(0) : null;
+  return { t: "gres", n: g.n, votes: Object.fromEntries(g.votes), answer: ans, scores: room.scores || {}, next: Math.max(0, g.next - Date.now()) };
+}
+function gameVote(c, n, i) {
+  const room = c.room && rooms.get(c.room), g = room && room.g;
+  if (!g || g.done || g.n !== n || room.mode !== "game" || i < 0 || i > (g.kind === "wyr" ? 1 : 3)) return;
+  const first = !g.votes.has(c.id); g.votes.set(c.id, i);
+  if (first) { const d = today().games; if (d) d.votes++; }
+  for (const o of room) send(o, { t: "gvotes", n, voted: [...g.votes.keys()] });
+  if ([...room].every(o => g.votes.has(o.id))) gameEnd(room);
+}
+function gameEnd(room) {
+  const g = room.g; if (!g || g.done) return;
+  g.done = true; g.next = Date.now() + BREAK_MS;
+  if (g.kind === "guess") { const ans = g.order.indexOf(0); room.scores ||= {}; for (const [id, v] of g.votes) if (v === ans) room.scores[id] = (room.scores[id] || 0) + 1; }
+  const r = gameResult(room); for (const o of room) send(o, r);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    if (room.mode !== "game") continue;
+    const g = room.g;
+    if (g && !g.done && now >= g.ends) gameEnd(room);
+    else if ((!g || (g.done && now >= g.next)) && room.size >= 2) gameStart(room);
+    else if (!g && room.size < 2 && !room.gWaitSent) { room.gWaitSent = true; for (const o of room) send(o, { t: "gwait", scores: room.scores || {} }); }
+    if (room.size >= 2) room.gWaitSent = false;
+  }
+}, 1000);
+// the questions in each language: written by Claude once per language, then kept
+const gbank = readJSON("gbank.json", {}), gbankBusy = new Map();
+function getBank(lang) {
+  const en = englishBank();
+  if (lang === "en" || !LANGS[lang]) return Promise.resolve(en);
+  if (gbank[lang]) return Promise.resolve(gbank[lang]);
+  if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])) });
+  if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
+  if (gbankBusy.has(lang)) return gbankBusy.get(lang);
+  const job = (async () => {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 6000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a casual party game: short, natural, friendly. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(en) }] }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!r.ok) throw new Error("gbank_" + r.status);
+    const j = await r.json(); noteUse(j.usage, "bank");
+    const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+    const b = JSON.parse(raw);
+    if (!Array.isArray(b.q) || b.q.length !== en.q.length || b.q.some(r => !Array.isArray(r) || r.length !== 3 || r.some(x => typeof x !== "string")) || !b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string")) throw new Error("gbank_shape");
+    gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
+  })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); return en; }).finally(() => gbankBusy.delete(lang));
+  gbankBusy.set(lang, job); return job;
 }
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
@@ -378,7 +457,7 @@ function pickRoom(c, avoid, now, relaxed) {
   const met = recent(c, now), diverse = settings.diverseRooms !== false, cap = settings.maxSameCountry || 1;
   let best = null, bs = null;
   for (const [id, room] of rooms) {
-    if (id === avoid || room.size >= settings.roomSize || room.has(c)) continue;
+    if (id === avoid || room.size >= settings.roomSize || room.has(c) || (room.mode || "chat") !== (c.mode || "chat")) continue;   // chat rooms and game rooms never mix
     if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
     if ([...room].some(o => blockedPair(c, o))) continue;
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
@@ -393,10 +472,11 @@ function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; 
 function placeInto(c, best, moved) {
   const now = Date.now();
   const id = best || crypto.randomBytes(6).toString("hex");
-  if (!rooms.has(id)) rooms.set(id, new Set());
+  if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; rooms.set(id, r); }
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
-  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved });
+  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
+  if (room.mode === "game") gameSync(room, c);
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
   if (!moved) ticker(c);
 }
@@ -641,6 +721,7 @@ function statsPayload() {
   const last7 = Array.from({ length: 7 }, (_, i) => { const k = dayKey(Date.now() - (6 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0 }; });
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
+    games: { today: d.games || null, yesterday: y.games || null },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
@@ -788,6 +869,13 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
   if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
+  if (p === "/api/gbank") {
+    const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en");
+    const L = LANGS[lang] && settings.languages.includes(lang) ? lang : "en";
+    const ready = L === "en" || gbank[L] || process.env.MOCK_TRANSLATE;
+    const job = getBank(L);   // the first time a language is asked for, English goes out now and the page asks again shortly
+    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ ...b, wyrE: WYR, guess: GUESS })); });
+  }
   if (p === "/api/contact" && req.method === "POST") {
     const ip = ipOf(req), n = Date.now();
     const hits = (contactHits.get(ip) || []).filter(t => n - t < 600000);
@@ -898,13 +986,15 @@ wss.on("connection", (ws, req) => {
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
-    if (m.t === "join") { if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
+    if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
+      if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
+    else if (m.t === "gvote" && Number.isInteger(m.n) && Number.isInteger(m.i)) gameVote(c, m.n, m.i);
     else if (m.t === "vote" && typeof m.id === "string" && [1, -1, 0].includes(m.v)) onVote(c, m.id, m.v);
     else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
       c.rated = true;
