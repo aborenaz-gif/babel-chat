@@ -316,7 +316,7 @@ function countVisit(req) {
 }
 /* Games centre: rounds of "Would you rather?" and "Guess the country" in game rooms, 20 seconds each,
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
-const ROUND_MS = 12000, BREAK_MS = 5000;
+const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 5, WIN_MS = 7000;   // a match is 5 "Guess the country" rounds; the most points wins
 function gamePick(room) {
   const kind = (room.gN || 0) % 2 ? "guess" : "wyr", list = kind === "wyr" ? WYR : GUESS;
   const used = (room.gUsed ||= { wyr: [], guess: [] })[kind];
@@ -325,17 +325,20 @@ function gamePick(room) {
   used.push(i); return { kind, item: i };
 }
 function gameStart(room) {
+  if (room.gReset) { room.gReset = false; room.scores = {}; room.gi = 0; }
   const { kind, item } = gamePick(room); room.gN = (room.gN || 0) + 1;
   let order = null;
   if (kind === "guess") { order = [0, 1, 2, 3].sort(() => Math.random() - .5); }   // the four countries in a shuffled order, the same for everyone
-  room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), done: false };
+  if (kind === "guess") room.gi = (room.gi || 0) + 1;
+  room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), done: false, gi: room.gi || 0 };
   const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1;
   for (const o of room) gameSync(room, o);
 }
 function gameSync(room, c) {
   const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
-  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
+  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, gi: g.gi, of: MATCH, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
   if (g.done) send(c, gameResult(room));
+  if (g.win) send(c, g.win);
 }
 function gameResult(room) {
   const g = room.g, ans = g.kind === "guess" ? g.order.indexOf(0) : null;
@@ -354,6 +357,13 @@ function gameEnd(room) {
   g.done = true; g.next = Date.now() + BREAK_MS;
   if (g.kind === "guess") { const ans = g.order.indexOf(0); room.scores ||= {}; for (const [id, v] of g.votes) if (v === ans) room.scores[id] = (room.scores[id] || 0) + 1; }
   const r = gameResult(room); for (const o of room) send(o, r);
+  if (g.kind === "guess" && (room.gi || 0) >= MATCH) {   // the match is over: the winner card, then the scores start again
+    const present = [...room].map(o => o.id), sc = room.scores || {}, top = Math.max(0, ...present.map(id => sc[id] || 0));
+    g.win = { t: "gwin", scores: Object.fromEntries(present.map(id => [id, sc[id] || 0])), winners: top > 0 ? present.filter(id => (sc[id] || 0) === top) : [], top, of: MATCH };
+    g.next = Date.now() + BREAK_MS + WIN_MS; room.gReset = true;
+    const d = today().games; if (d) d.matches = (d.matches || 0) + 1;
+    setTimeout(() => { if (room.g === g) for (const o of room) send(o, g.win); }, 2500);
+  }
 }
 setInterval(() => {
   const now = Date.now();
