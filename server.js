@@ -391,11 +391,11 @@ setInterval(() => {
   }
 }, 1000);
 // the questions in each language: written by Claude once per language, then kept
-const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), BANK_V = crypto.createHash("sha1").update(JSON.stringify(englishBank())).digest("hex").slice(0, 10);
+const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), BANK_V = crypto.createHash("sha1").update("4" + JSON.stringify(englishBank())).digest("hex").slice(0, 10);
 async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the same JSON back in the language
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 12000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of countries, cities, people and things. Translate the values of \"cities\", never its keys. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(obj) }] }),
+    body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 12000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of countries, cities, people and things. Translate the values of \"cities\", never its keys. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: "Target language: " + LANGS[lang] + "\n" + JSON.stringify(obj) }] }),
     signal: AbortSignal.timeout(150000),
   });
   if (!r.ok) throw new Error("gbank_" + r.status);
@@ -416,6 +416,8 @@ function getBank(lang) {
     const one = async ids => { for (let t = 0; ; t++) { try {
       const b = await claudeJSON(lang, { q: ids.map(i => en.q[i]) });
       if (!Array.isArray(b.q) || b.q.length !== ids.length || b.q.some((r, k) => !Array.isArray(r) || r.length !== en.q[ids[k]].length || r.some(x => typeof x !== "string" || !x))) throw new Error("gbank_shape");
+      const wrong = b.q.filter((r, k) => SCRIPT[lang] ? offScript(r.at(-1), lang) : r.at(-1) === en.q[ids[k]].at(-1)).length;
+      if (wrong > b.q.length * 0.2) throw new Error("gbank_lang");   // a piece in the wrong language (or left in English) is asked for again
       ids.forEach((i, k) => q[i] = b.q[k]); return;
     } catch (e) { if (t) throw e; } } };
     const head = (async () => { for (let t = 0; ; t++) { try {
