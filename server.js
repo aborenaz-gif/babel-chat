@@ -214,7 +214,7 @@ const engines = {
 
 // markup-like tags the model sometimes leaves in a translation (<ar>, <cite_marker>…); any the sender didn't type are removed
 const TAG = /<\/?[A-Za-z_][\w:-]*(\s[^<>]*)?\/?>/g;
-const cleanTr = (out, src) => String(out).replace(TAG, t => (String(src).includes(t) ? t : "")).replace(/\s{2,}/g, " ").trim();
+const cleanTr = (out, src) => String(out).replace(/<!\[CDATA\[|\]\]>/g, t => (String(src).includes(t) ? t : "")).replace(TAG, t => (String(src).includes(t) ? t : ""))   // the model sometimes wraps a translation in <![CDATA[ ]]>.replace(/\s{2,}/g, " ").trim();
 const cache = new Map(Object.entries(readJSON("tcache.json", {})).filter(([k, v]) => cleanTr(v, k.slice(k.indexOf("|", k.indexOf("|") + 1) + 1)) === String(v).trim()));   // drop any saved with stray tags   // engine|lang|text -> translation, kept across restarts
 let cacheDirty = false;
 function cachePut(key, out) { if (cache.size > 8000) cache.delete(cache.keys().next().value); cache.set(key, out); cacheDirty = true; }
