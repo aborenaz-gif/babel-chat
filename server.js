@@ -611,7 +611,7 @@ function serverPayload() {
 }
 
 /* ---------------- http ---------------- */
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8" };
 const json = (res, code, o, h = {}) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store", ...h }); res.end(JSON.stringify(o)); };
 const body = req => new Promise((ok, no) => {
   let s = ""; req.on("data", d => { s += d; if (s.length > 20000) { req.destroy(); no(new Error("big")); } });
