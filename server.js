@@ -400,7 +400,8 @@ async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the
   });
   if (!r.ok) throw new Error("gbank_" + r.status);
   const j = await r.json(); noteUse(j.usage, "bank");
-  return JSON.parse((j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  try { return JSON.parse(raw); } catch (e) { return JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1).replace(/,\s*([\]}])/g, "$1")); }   // a stray comma or a word around the JSON
 }
 function getBank(lang) {
   const en = englishBank();
@@ -409,9 +410,9 @@ function getBank(lang) {
   if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])), cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, "[" + lang + "] " + k])) });
   if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
   if (gbankBusy.has(lang)) return gbankBusy.get(lang);
-  const job = (async () => {   // in pieces of 50 questions, four at a time; the labels and city names are one more piece
+  const job = (async () => {   // in pieces of 25 questions, four at a time; the labels and city names are one more piece
     const rows = en.q.map((r, i) => r.length ? i : -1).filter(i => i >= 0), parts = [];
-    for (let i = 0; i < rows.length; i += 50) parts.push(rows.slice(i, i + 50));
+    for (let i = 0; i < rows.length; i += 25) parts.push(rows.slice(i, i + 25));
     const q = en.q.map(r => r.length ? null : []);
     const one = async ids => { for (let t = 0; ; t++) { try {
       const b = await claudeJSON(lang, { q: ids.map(i => en.q[i]) });
@@ -419,12 +420,12 @@ function getBank(lang) {
       const wrong = b.q.filter((r, k) => SCRIPT[lang] ? offScript(r.at(-1), lang) : r.at(-1) === en.q[ids[k]].at(-1)).length;
       if (wrong > b.q.length * 0.2) throw new Error("gbank_lang");   // a piece in the wrong language (or left in English) is asked for again
       ids.forEach((i, k) => q[i] = b.q[k]); return;
-    } catch (e) { if (t) throw e; } } };
+    } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } };
     const head = (async () => { for (let t = 0; ; t++) { try {
       const b = await claudeJSON(lang, { text: en.text, cities: en.cities });
       if (!b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}") || !b.cities || Object.keys(en.cities).some(k => typeof b.cities[k] !== "string")) throw new Error("gbank_shape_text");
       return b;
-    } catch (e) { if (t) throw e; } } })();
+    } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } })();
     const queue = [...parts]; await Promise.all([head, ...Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); })]);
     const hb = await head, b = { q, text: hb.text, cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, hb.cities[k]])), v: BANK_V };
     gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
