@@ -1,6 +1,6 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
-import { QUIZ, englishBank, quizMeta, nOpts } from "./lib/games.js";
+import { QUIZ, COUNTRIES, words, nOpts, headBank, oldBank, meta } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
 // ISO 3166-2 subdivision names (US-TX -> Texas), and the UK's home nations shown as their own place
@@ -319,7 +319,12 @@ function countVisit(req) {
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
 // games numbers per hour (Riyadh) for the Games page, and per question: how people vote, how often a clue is guessed
 const gHours = readJSON("ghours.json", {}), gQ = readJSON("gq.json", {}); gQ.quiz ||= {};
-queueMicrotask(() => { if (gQ.v !== BANK_V) { gQ.quiz = {}; gQ.v = BANK_V; } });   // question numbers change with the bank, so their counts start again
+for (const k of Object.keys(gQ.quiz)) if (!/^[sg]/.test(k)) delete gQ.quiz[k];   // counts kept by position before questions had ids
+// the question bank: the written ones, plus the ones Claude writes every night (genq.json), minus the ones switched off
+const genq = readJSON("genq.json", { seq: 0, items: [], days: {} }), qoff = readJSON("qoff.json", { off: {}, flags: {} });
+let ALL = [], BYID = new Map();
+function rebuild() { BYID = new Map([...QUIZ, ...genq.items].map(x => [x.id, x])); ALL = [...BYID.values()].filter(x => !qoff.off[x.id]); }
+rebuild();
 let gDirty = false;
 function gNote(f, n = 1) { const h = (gHours[peakKey()] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); h[f] = (h[f] || 0) + n; gDirty = true; }
 setInterval(() => {
@@ -330,7 +335,7 @@ setInterval(() => {
 const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 12, WIN_MS = 7000;   // a match is 12 quiz rounds; a right answer is 10 points, up to 5 more for speed
 const KINDS = ["emoji", "flag", "cap", "trivia", "tf"];
 function gamePick(room) {   // the kinds take turns; inside a kind, no question comes back until all of them have been asked
-  const kind = KINDS[(room.gN || 0) % KINDS.length], ids = QUIZ.map((x, i) => x.k === kind ? i : -1).filter(i => i >= 0);
+  const kind = KINDS[(room.gN || 0) % KINDS.length], ids = ALL.filter(x => x.k === kind).map(x => x.id);
   const used = ((room.gUsed ||= {})[kind] ||= []);
   if (used.length >= ids.length) used.length = 0;
   const free = ids.filter(i => !used.includes(i)), players = [...room];   // fewest players in the room have seen it before
@@ -341,25 +346,26 @@ function gamePick(room) {   // the kinds take turns; inside a kind, no question 
 function gameStart(room) {
   if (room.gReset) { room.gReset = false; room.scores = {}; room.gi = 0; }
   const { kind, item } = gamePick(room); room.gN = (room.gN || 0) + 1; room.gi = (room.gi || 0) + 1;
-  const n = nOpts(QUIZ[item]), order = kind === "tf" ? null : [...Array(n).keys()].sort(() => Math.random() - .5);   // the answers in a shuffled order, the same for everyone
+  const n = nOpts(BYID.get(item)), order = kind === "tf" ? null : [...Array(n).keys()].sort(() => Math.random() - .5);   // the answers in a shuffled order, the same for everyone
   room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), at: new Map(), done: false, gi: room.gi };
   const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1; gNote("rounds");
   for (const o of room) gameSync(room, o);
 }
 function gameSync(room, c) {
   const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
-  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, gi: g.gi, of: MATCH, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
+  const x = BYID.get(g.item);
+  send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, q: meta(x), w: wordsFor(x, c.lang), order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, gi: g.gi, of: MATCH, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
   if (g.done) send(c, gameResult(room));
   if (g.win) send(c, g.win);
 }
-const gAnswer = g => g.kind === "tf" ? (QUIZ[g.item].a ? 0 : 1) : g.order.indexOf(0);
+const gAnswer = g => g.kind === "tf" ? (BYID.get(g.item).a ? 0 : 1) : g.order.indexOf(0);
 function gameResult(room) {
   const g = room.g;
   return { t: "gres", n: g.n, votes: Object.fromEntries(g.votes), answer: gAnswer(g), gain: g.gain || {}, scores: room.scores || {}, next: Math.max(0, g.next - Date.now()) };
 }
 function gameVote(c, n, i) {
   const room = c.room && rooms.get(c.room), g = room && room.g;
-  if (!g || g.done || g.n !== n || room.mode !== "game" || !Number.isInteger(i) || i < 0 || i >= nOpts(QUIZ[g.item])) return;
+  if (!g || g.done || g.n !== n || room.mode !== "game" || !Number.isInteger(i) || i < 0 || i >= nOpts(BYID.get(g.item))) return;
   const first = !g.votes.has(c.id); g.votes.set(c.id, i); g.at.set(c.id, Date.now());
   if (first) { const d = today().games; if (d) d.votes++; gNote("votes"); }
   for (const o of room) send(o, { t: "gvotes", n, voted: [...g.votes.keys()] });
@@ -391,59 +397,175 @@ setInterval(() => {
     if (room.size >= 2) room.gWaitSent = false;
   }
 }, 1000);
-// the questions in each language: written by Claude once per language, then kept
-const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), gbankFail = new Map(), gbankPart = {}, BANK_V = crypto.createHash("sha1").update("4" + JSON.stringify(englishBank())).digest("hex").slice(0, 10);
-async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the same JSON back in the language
+// ---- the questions in each language ----
+// Translations hang on question ids (gtr.json): { lang: { head: { v, text, cities }, q: { id: [words] } } }.
+// Each language translates only what it is missing, 25 questions a call, and keeps every finished piece.
+const gtr = readJSON("gtr.json", {}), gbankBusy = new Map(), gbankFail = new Map(), gbankProg = {};
+const HEAD_V = crypto.createHash("sha1").update(JSON.stringify(headBank())).digest("hex").slice(0, 10);
+{ // carry over the translations made before questions had ids, so nothing is paid twice
+  const old = readJSON("gbank.json", null);
+  if (old) { const ob = oldBank(), v = crypto.createHash("sha1").update("4" + JSON.stringify(ob)).digest("hex").slice(0, 10);
+    for (const [l, b] of Object.entries(old)) if (b && b.v === v && !gtr[l]) {
+      gtr[l] = { head: { v: HEAD_V, text: b.text, cities: b.cities }, q: {} };
+      QUIZ.forEach((x, i) => { if (b.q[i] && b.q[i].length && b.q[i].length === words(x).length) gtr[l].q[x.id] = b.q[i]; });
+    }
+    writeJSON("gtr.json", gtr); }
+}
+// a word that is half Latin, half the language's own script ("سانto دومينغو") is a broken translation
+const MIXED = /\p{Script=Latin}[^\s\P{L}\p{Script=Latin}]|[^\s\P{L}\p{Script=Latin}]\p{Script=Latin}/u;
+const SPACED = new Set(["ar", "fa", "ur", "hi", "ru"]);   // languages that put spaces between words; Chinese, Japanese, Thai and Korean glue Latin terms on legitimately
+const mixedIn = v => typeof v === "string" ? MIXED.test(v) : Array.isArray(v) ? v.some(mixedIn) : v && typeof v === "object" ? Object.values(v).some(mixedIn) : false;
+for (const [l, T] of Object.entries(gtr)) if (SPACED.has(l)) {   // throw away broken pieces already kept, so they are translated again
+  if (T.head && mixedIn(T.head)) T.head = null;
+  for (const [id, w] of Object.entries(T.q || {})) if (mixedIn(w)) delete T.q[id];
+}
+let gtrDirty = false; setInterval(() => { if (gtrDirty) { gtrDirty = false; writeJSON("gtr.json", gtr); } }, 15000);
+const needsWords = () => ALL.filter(x => words(x).length);
+function wordsFor(x, lang) { const en = words(x), t = lang !== "en" && gtr[lang] && gtr[lang].q[x.id]; return t && t.length === en.length ? t : en; }
+function bankHead(lang) { const t = gtr[lang] && gtr[lang].head; return lang !== "en" && t && t.v === HEAD_V ? t : { ...headBank(), pending: lang !== "en" }; }
+const bankReady = l => l === "en" || (gtr[l] && gtr[l].head && gtr[l].head.v === HEAD_V && needsWords().every(x => gtr[l].q[x.id]));
+async function claudeJSON(lang, obj, model) {   // one call: a JSON in, the same JSON back (translated, or as the system prompt asks)
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 12000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of countries, cities, people and things. Translate the values of \"cities\", never its keys. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: "Target language: " + LANGS[lang] + "\n" + JSON.stringify(obj) }] }),
+    body: JSON.stringify({ model: model || settings.claudeModel, ...NO_THINK, max_tokens: 12000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of countries, cities, people and things. Translate the values of \"cities\", never its keys. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: "Target language: " + LANGS[lang] + "\n" + JSON.stringify(obj) }] }),
     signal: AbortSignal.timeout(150000),
   });
   if (!r.ok) throw new Error("gbank_" + r.status);
   const j = await r.json(); noteUse(j.usage, "bank");
-  const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
-  try { return JSON.parse(raw); } catch (e) { return JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1).replace(/,\s*([\]}])/g, "$1")); }   // a stray comma or a word around the JSON
+  return parseLoose(j);
 }
-// every language's copy is made ahead, one language at a time, a minute after start (and again every
-// 6 hours for any that failed), so nobody ever sees the questions in English first
+function parseLoose(j) {
+  const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  try { return JSON.parse(raw); } catch (e) { const a = raw.search(/[[{]/), b = Math.max(raw.lastIndexOf("}"), raw.lastIndexOf("]")); return JSON.parse(raw.slice(a, b + 1).replace(/,\s*([\]}])/g, "$1")); }   // a stray comma or a word around the JSON
+}
+const retry = async (f) => { for (let t = 0; ; t++) { try { return await f(); } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } };
+function translateLang(lang) {
+  if (lang === "en" || !LANGS[lang] || process.env.MOCK_TRANSLATE || !settings.claudeKey || overBudget()) return Promise.resolve();
+  if (gbankBusy.has(lang)) return gbankBusy.get(lang);
+  if (Date.now() - (gbankFail.get(lang) || 0) < 10 * 60e3) return Promise.resolve();   // after a failed try, wait 10 minutes
+  const T = (gtr[lang] ||= { head: null, q: {} });
+  const job = (async () => {
+    if (!T.head || T.head.v !== HEAD_V) { const hb = headBank(); await retry(async () => {
+      const b = await claudeJSON(lang, hb);
+      if (!b.text || Object.keys(hb.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}") || !b.cities || Object.keys(hb.cities).some(k => typeof b.cities[k] !== "string")) throw new Error("gbank_shape_text");
+      if (SPACED.has(lang) && mixedIn(b.text)) throw new Error("gbank_mixed");
+      if (SPACED.has(lang)) for (const k of Object.keys(hb.cities)) if (MIXED.test(b.cities[k])) b.cities[k] = k;   // a city still broken keeps its own name
+      T.head = { v: HEAD_V, text: b.text, cities: Object.fromEntries(Object.keys(hb.cities).map(k => [k, b.cities[k]])) }; gtrDirty = true; }); }
+    const todo = needsWords().filter(x => !T.q[x.id]), parts = [];
+    for (let i = 0; i < todo.length; i += 25) parts.push(todo.slice(i, i + 25));
+    gbankProg[lang] = { total: needsWords().length };
+    const one = xs => retry(async () => {
+      const en = xs.map(words), b = await claudeJSON(lang, { q: en });
+      if (!Array.isArray(b.q) || b.q.length !== xs.length || b.q.some((r, k) => !Array.isArray(r) || r.length !== en[k].length || r.some(x => typeof x !== "string" || !x))) throw new Error("gbank_shape");
+      const wrong = b.q.filter((r, k) => SCRIPT[lang] ? offScript(r.at(-1), lang) : r.at(-1) === en[k].at(-1)).length;
+      if (wrong > b.q.length * 0.2) throw new Error("gbank_lang");   // a piece in the wrong language (or left in English) is asked for again
+      xs.forEach((x, k) => { if (!(SPACED.has(lang) && mixedIn(b.q[k]))) T.q[x.id] = b.q[k]; }); gtrDirty = true;   // a broken one stays English and is tried again next time
+    });
+    await Promise.all(Array.from({ length: 4 }, async () => { while (parts.length) await one(parts.shift()); }));
+    writeJSON("gtr.json", gtr); gtrDirty = false;
+  })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); gbankFail.set(lang, Date.now()); }).finally(() => gbankBusy.delete(lang));
+  gbankBusy.set(lang, job); return job;
+}
+// every language is kept complete: a minute after start, after each night's new questions, and every 6 hours
 let warming = false;
 async function warmBanks() {
   if (warming || process.env.MOCK_TRANSLATE || !settings.claudeKey) return;
   warming = true;
-  try { for (const l of settings.languages) if (l !== "en" && LANGS[l] && !(gbank[l] && gbank[l].v === BANK_V)) { gbankFail.delete(l); await getBank(l); } } finally { warming = false; }
+  try { for (const l of settings.languages) if (l !== "en" && LANGS[l] && !bankReady(l)) { gbankFail.delete(l); await translateLang(l); } } finally { warming = false; }
 }
 setTimeout(warmBanks, +process.env.WARM_MS || 60e3); setInterval(warmBanks, 6 * 3600e3);
-function getBank(lang) {
-  const en = englishBank();
-  if (lang === "en" || !LANGS[lang]) return Promise.resolve(en);
-  if (gbank[lang] && gbank[lang].v === BANK_V) return Promise.resolve(gbank[lang]);   // a copy made for older questions is made again
-  if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])), cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, "[" + lang + "] " + k])) });
-  if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
-  if (gbankBusy.has(lang)) return gbankBusy.get(lang);
-  if (Date.now() - (gbankFail.get(lang) || 0) < 10 * 60e3) return Promise.resolve(en);   // after a failed try, English for 10 minutes
-  const part = (gbankPart[lang] && gbankPart[lang].v === BANK_V) ? gbankPart[lang] : (gbankPart[lang] = { v: BANK_V, q: {}, head: null });   // pieces already done are kept for the next try
-  const job = (async () => {   // in pieces of 25 questions, four at a time; the labels and city names are one more piece
-    const rows = en.q.map((r, i) => r.length ? i : -1).filter(i => i >= 0), parts = [];
-    for (let i = 0; i < rows.length; i += 25) parts.push(rows.slice(i, i + 25));
-    const q = en.q.map((r, i) => r.length ? part.q[i] || null : []);
-    const one = async ids => { for (let t = 0; ; t++) { try {
-      const b = await claudeJSON(lang, { q: ids.map(i => en.q[i]) });
-      if (!Array.isArray(b.q) || b.q.length !== ids.length || b.q.some((r, k) => !Array.isArray(r) || r.length !== en.q[ids[k]].length || r.some(x => typeof x !== "string" || !x))) throw new Error("gbank_shape");
-      const wrong = b.q.filter((r, k) => SCRIPT[lang] ? offScript(r.at(-1), lang) : r.at(-1) === en.q[ids[k]].at(-1)).length;
-      if (wrong > b.q.length * 0.2) throw new Error("gbank_lang");   // a piece in the wrong language (or left in English) is asked for again
-      ids.forEach((i, k) => { q[i] = b.q[k]; part.q[i] = b.q[k]; }); return;
-    } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } };
-    const head = part.head ? Promise.resolve(part.head) : (async () => { for (let t = 0; ; t++) { try {
-      const b = await claudeJSON(lang, { text: en.text, cities: en.cities });
-      if (!b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}") || !b.cities || Object.keys(en.cities).some(k => typeof b.cities[k] !== "string")) throw new Error("gbank_shape_text");
-      part.head = b; return b;
-    } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * (t + 1))); } } })();
-    const queue = parts.filter(ids => ids.some(i => !q[i])); await Promise.all([head, ...Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); })]);
-    const hb = await head, b = { q, text: hb.text, cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, hb.cities[k]])), v: BANK_V };
-    gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
-  })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); gbankFail.set(lang, Date.now()); return en; }).finally(() => gbankBusy.delete(lang));
-  gbankBusy.set(lang, job); return job;
+
+// ---- new questions every night ----
+// From 3 am Riyadh, Claude writes questions in batches of 25 until 200 are kept for the day. A second, stronger
+// model answers each one blind; only questions it answers the same way, is sure of, and that won't go out of
+// date are kept. Near-copies of questions we already have are dropped.
+const GEN_PLAN = { trivia: 90, tf: 60, emoji: 50 }, GEN_DAY = 200;
+const regionName = new Intl.DisplayNames(["en"], { type: "region" }), ccName = c => regionName.of(c.toUpperCase());
+const normQ = t => String(t || "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(w => w.length > 2);
+function nearCopy(x) {
+  const mine = new Set(normQ(x.q));
+  for (const y of BYID.values()) {
+    if (y.k !== x.k) continue;
+    if (x.k === "emoji") { if (y.cc[0] === x.cc[0] && (y.clue === x.clue || [...x.clue].filter(ch => y.clue.includes(ch)).length >= 3)) return true; continue; }
+    const t = normQ(y.q); if (!t.length || !mine.size) continue;
+    const both = t.filter(w => mine.has(w)).length; if (both / Math.max(t.length, mine.size) >= 0.7) return true;
+  }
+  return false;
 }
+const GEN_SYS = {
+  trivia: "Write hard general-knowledge quiz questions for adults from many countries: science, nature, geography, history, art, food, sport records, language, space. Each has exactly one correct answer and three wrong answers that sound right. Only facts that are settled and will not change: no 'current', 'latest', 'tallest building', populations, prices, records likely to be broken, or anything after 2024. No politics, religion, war, disasters, or famous living people. No wordplay that only works in English. Keep questions under 15 words and answers under 5 words.",
+  tf: "Write hard true-or-false quiz statements for adults from many countries: surprising science, nature, geography, history, food and the human body. About half true, half false; false ones should be common myths or near-truths. Only facts that are settled and will not change. No politics, religion, war, disasters, famous living people, or wordplay that only works in English. Keep each statement under 15 words.",
+  emoji: "Write 'guess the country from 3 emoji' puzzles. Each clue is 3 emoji pointing to well-known things of one country (food, animals, landmarks, traditions), hard but fair. Give the answer and three neighbouring or similar countries as wrong answers, as ISO 3166-1 alpha-2 codes in lower case. Avoid Israel, Palestine, Taiwan and Kosovo. No flags among the emoji.",
+};
+const GEN_FMT = {
+  trivia: '{"q":[{"q":"question","o":["right answer","wrong","wrong","wrong"],"why":"one short sentence on why"}]}',
+  tf: '{"q":[{"q":"statement","a":true,"why":"one short sentence on why"}]}',
+  emoji: '{"q":[{"clue":"🐼🎋🧧","cc":["cn","jp","vn","kr"],"why":"one short sentence on why"}]}',
+};
+async function askClaude(model, system, user, max = 8000) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model, ...NO_THINK, max_tokens: max, system, messages: [{ role: "user", content: user }] }), signal: AbortSignal.timeout(150000),
+  });
+  if (!r.ok) throw new Error("gen_" + r.status);
+  const j = await r.json(); noteUse(j.usage, "gen"); return parseLoose(j);
+}
+async function genBatch(kind, n) {
+  const recent = genq.items.filter(x => x.k === kind).slice(-80).map(x => x.k === "emoji" ? x.clue + " " + x.cc[0] : x.q);
+  const out = await askClaude(settings.claudeModel, GEN_SYS[kind] + "\nAnswer with JSON only, in this shape: " + GEN_FMT[kind],
+    "Write " + n + " new ones, all different from each other" + (recent.length ? " and from these:\n" + recent.join("\n") : "."), 10000);
+  const list = (out && Array.isArray(out.q) ? out.q : []).map(x => {
+    if (kind === "trivia" && typeof x.q === "string" && Array.isArray(x.o) && x.o.length === 4 && x.o.every(o => typeof o === "string" && o.trim()) && new Set(x.o.map(o => o.trim().toLowerCase())).size === 4 && typeof x.why === "string") return { k: kind, q: x.q.trim(), o: x.o.map(o => o.trim()), why: x.why.trim() };
+    if (kind === "tf" && typeof x.q === "string" && typeof x.a === "boolean" && typeof x.why === "string") return { k: kind, q: x.q.trim(), a: x.a, why: x.why.trim() };
+    if (kind === "emoji" && typeof x.clue === "string" && Array.isArray(x.cc) && x.cc.length === 4 && x.cc.every(c => COUNTRIES.has(String(c).toLowerCase())) && new Set(x.cc).size === 4 && typeof x.why === "string" && !/\p{RI}/u.test(x.clue)) return { k: kind, clue: x.clue.trim(), cc: x.cc.map(c => c.toLowerCase()), why: x.why.trim() };
+    return null;
+  }).filter(Boolean).filter(x => !nearCopy(x));
+  if (!list.length) return { made: 0, kept: [] };
+  // the check: shuffled options, no answers given; the checker answers each and says if it is sure and if it will stay true
+  const shown = list.map((x, i) => {
+    if (x.k === "tf") return { n: i, statement: x.q };
+    const opts = x.k === "trivia" ? x.o : x.cc.map(ccName), order = [0, 1, 2, 3].sort(() => Math.random() - .5);
+    x._order = order; return { n: i, question: x.k === "emoji" ? "Which country do these emoji point to? " + x.clue : x.q, options: order.map(k => opts[k]) };
+  });
+  const v = await askClaude(settings.qaModel || "claude-sonnet-5-5",
+    "You check quiz questions before players see them. For each item answer it yourself. For options give the index (0-3) of the correct one; for statements give true or false. Then say sure: true only if exactly one answer is clearly correct and experts would not dispute it, and lasting: true only if the answer cannot change with time or new records. Be strict. Answer with JSON only: {\"a\":[{\"n\":0,\"answer\":2,\"sure\":true,\"lasting\":true}]}",
+    JSON.stringify(shown), 4000);
+  const ans = new Map((v && Array.isArray(v.a) ? v.a : []).map(r => [r.n, r]));
+  const kept = list.filter((x, i) => { const r = ans.get(i); if (!r || r.sure !== true || r.lasting !== true) return false;
+    return x.k === "tf" ? r.answer === x.a : x._order[r.answer] === 0; });
+  return { made: list.length, kept };
+}
+let genBusy = false;
+async function genDaily() {
+  if (genBusy || process.env.MOCK_TRANSLATE || !settings.claudeKey || overBudget() || settings.genDaily === false) return;
+  const hour = new Date(Date.now() + 3 * 3600e3).getUTCHours(), day = dayKey(), D = (genq.days[day] ||= { kept: 0, made: 0, tries: 0, k: {} });
+  if (hour < 3 || D.kept >= GEN_DAY || D.tries >= 24) return;
+  genBusy = true;
+  try {
+    while (D.kept < GEN_DAY && D.tries < 24) {
+      const kind = Object.keys(GEN_PLAN).find(k => (D.k[k] || 0) < GEN_PLAN[k]) || "trivia";
+      D.tries++;
+      const r = await genBatch(kind, 25).catch(e => { console.error("gen", kind, String(e.message).slice(0, 80)); return { made: 0, kept: [] }; });
+      D.made += r.made;
+      for (const x of r.kept.slice(0, GEN_DAY - D.kept)) { delete x._order; x.id = "g" + (++genq.seq).toString(36); x.at = Date.now(); genq.items.push(x); D.kept++; D.k[kind] = (D.k[kind] || 0) + 1; }
+      rebuild(); writeJSON("genq.json", genq);
+    }
+    console.log("gen_day", day, JSON.stringify(D));
+  } finally { genBusy = false; }
+  warmBanks();   // the new ones go into every language straight away
+}
+setInterval(genDaily, 15 * 60e3); setTimeout(genDaily, +process.env.GEN_MS || 90e3);
+
+// ---- "this question is wrong" ----
+// Three different people flagging a question switch it off until the admin looks at it.
+function flagQuestion(c, id) {
+  const x = BYID.get(id); if (!x || qoff.off[id]) return;
+  const who = c.vid || c.ip || c.id, f = (qoff.flags[id] ||= []);
+  if (f.includes(who)) return;
+  f.push(who); if (f.length >= 3) { qoff.off[id] = { at: Date.now(), by: "flags" }; rebuild(); }
+  writeJSON("qoff.json", qoff);
+}
+
 function join(c, avoid) {
   if (!settings.open) return send(c, { t: "closed", notice: settings.notice });
   { const u = bannedUntil(c); if (u) { leave(c); return send(c, { t: "banned", until: u }); } }
@@ -816,19 +938,31 @@ async function admin(req, res, p) {
   }
   if (p === "/admin/api/gbank") {   // the questions in each language: ready, being translated (how far), failed or not started
     if (req.method === "POST") { gbankFail.clear(); warmBanks(); }
-    const en = englishBank(), total = en.q.filter(r => r.length).length;
+    const need = needsWords(), total = need.length;
     const langs = settings.languages.filter(l => l !== "en" && LANGS[l]).map(l => {
-      const ok = gbank[l] && gbank[l].v === BANK_V, pt = gbankPart[l] && gbankPart[l].v === BANK_V ? gbankPart[l] : null;
-      const done = ok ? total : pt ? Object.keys(pt.q).length : 0;
+      const T = gtr[l], done = T ? need.filter(x => T.q[x.id]).length : 0, ok = bankReady(l);
       return { l, name: LANGS[l], state: ok ? "ready" : gbankBusy.has(l) ? "busy" : gbankFail.has(l) ? "failed" : "waiting", done, total, failedAt: gbankFail.get(l) || null };
     });
-    return json(res, 200, { total: QUIZ.length, langs, warming });
+    return json(res, 200, { total: ALL.length, langs, warming });
+  }
+  if (p === "/admin/api/qbank") {   // the bank: how many questions, the nightly new ones, and the ones people flagged
+    if (req.method === "POST") { const b = await body(req).catch(() => ({})), x = BYID.get(b.id);
+      if (x && b.act === "off") qoff.off[b.id] = { at: Date.now(), by: "admin" };
+      if (x && b.act === "on") { delete qoff.off[b.id]; delete qoff.flags[b.id]; }
+      if (b.act === "gen") { settings.genDaily = !!b.on; writeJSON("settings.json", settings); }
+      rebuild(); writeJSON("qoff.json", qoff); }
+    const byKind = {}; for (const x of ALL) byKind[x.k] = (byKind[x.k] || 0) + 1;
+    const ids = new Set([...Object.keys(qoff.flags), ...Object.keys(qoff.off)]);
+    const flagged = [...ids].map(id => BYID.get(id)).filter(Boolean).map(x => ({ id: x.id, k: x.k, gen: x.id[0] === "g", clue: x.clue, cc: x.cc && x.cc[0], of: x.of, q: x.q, ans: x.k === "tf" ? (x.a ? "True" : "False") : x.o ? x.o[0] : x.cc[0], why: x.why, flags: (qoff.flags[x.id] || []).length, off: qoff.off[x.id] || null }))
+      .sort((a, b) => (b.off ? 1 : 0) - (a.off ? 1 : 0) || b.flags - a.flags);
+    const days = Object.entries(genq.days).sort().slice(-14).map(([d, v]) => ({ d, kept: v.kept, made: v.made }));
+    return json(res, 200, { total: ALL.length, written: QUIZ.length, generated: genq.items.length, off: Object.keys(qoff.off).length, byKind, days, plan: GEN_DAY, on: settings.genDaily !== false, flagged });
   }
   if (p === "/admin/api/games") {   // the Games page: hourly for 48 hours, daily for the rest, sources, and every question's numbers
     const from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
     for (const [k, v] of Object.entries(gHours)) { if (k >= from) hours[k] = v; const d = (days[k.slice(0, 10)] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); for (const f in d) d[f] += v[f] || 0; }
     const dk = dayKey(), yk = dayKey(Date.now() - 864e5);
-    const quiz = QUIZ.map((x, i) => ({ i, k: x.k, clue: x.clue, cc: x.k === "emoji" || x.k === "flag" ? x.cc[0] : x.of, q: x.q, ans: x.k === "tf" ? (x.a ? "True" : "False") : x.o ? x.o[0] : x.cc[0], n: gQ.quiz[i] || [0, 0, 0] }));
+    const quiz = ALL.filter(x => gQ.quiz[x.id]).map(x => ({ i: x.id, k: x.k, clue: x.clue, cc: x.k === "emoji" || x.k === "flag" ? x.cc[0] : x.of, q: x.q, ans: x.k === "tf" ? (x.a ? "True" : "False") : x.o ? x.o[0] : x.cc[0], n: gQ.quiz[x.id] || [0, 0, 0] }));
     return json(res, 200, { hour: peakKey(), hours, days, src: { today: (stats.days[dk] && stats.days[dk].games && stats.days[dk].games.src) || {}, yesterday: (stats.days[yk] && stats.days[yk].games && stats.days[yk].games.src) || {} }, now: [...rooms.values()].filter(r => r.mode === "game").reduce((n, r) => n + r.size, 0), quiz });
   }
   if (p === "/admin/api/aicost") {   // hourly for the last 48 hours, daily for the rest, each with its cost
@@ -940,12 +1074,14 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
   if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
-  if (p === "/api/gbank") {
+  if (p === "/api/gbank") {   // the game's labels and city names in a language; the questions themselves come with each round
     const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en");
     const L = LANGS[lang] && settings.languages.includes(lang) ? lang : "en";
-    const ready = L === "en" || (gbank[L] && gbank[L].v === BANK_V) || process.env.MOCK_TRANSLATE;
-    const job = getBank(L);   // the first time a language is asked for, English goes out now and the page asks again shortly
-    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ q: b.q, text: b.text, cities: b.cities || {}, pending: b.pending, v: BANK_V, items: quizMeta })); });
+    let b = bankHead(L);
+    if (process.env.MOCK_TRANSLATE && L !== "en") { const hb = headBank(); b = { text: Object.fromEntries(Object.entries(hb.text).map(([k, v]) => [k, "[" + L + "] " + v])), cities: Object.fromEntries(Object.keys(hb.cities).map(k => [k, "[" + L + "] " + k])) }; }
+    else if (b.pending) translateLang(L);
+    res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" });
+    return res.end(JSON.stringify({ text: b.text, cities: b.cities || {}, pending: b.pending || undefined, v: "ids" }));
   }
   if (p === "/api/contact" && req.method === "POST") {
     const ip = ipOf(req), n = Date.now();
@@ -1057,7 +1193,7 @@ wss.on("connection", (ws, req) => {
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
-    if (m.t === "join" && m.gseen && m.gseen.v === BANK_V && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-3000).filter(i => Number.isInteger(i) && i >= 0 && i < QUIZ.length));   // the questions this player has already had
+    if (m.t === "join" && m.gseen && m.gseen.v === "ids" && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-5000).filter(i => typeof i === "string" && BYID.has(i)));   // the questions this player has already had
     if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
       if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
@@ -1067,6 +1203,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "gvote" && Number.isInteger(m.n) && Number.isInteger(m.i)) gameVote(c, m.n, m.i);
+    else if (m.t === "gflag" && typeof m.item === "string") flagQuestion(c, m.item);
     else if (m.t === "vote" && typeof m.id === "string" && [1, -1, 0].includes(m.v)) onVote(c, m.id, m.v);
     else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
       c.rated = true;
