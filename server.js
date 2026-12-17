@@ -1,6 +1,6 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
-import { WYR, GUESS, englishBank } from "./lib/games.js";
+import { QUIZ, englishBank, quizMeta, nOpts } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
 // ISO 3166-2 subdivision names (US-TX -> Texas), and the UK's home nations shown as their own place
@@ -318,7 +318,7 @@ function countVisit(req) {
 /* Games centre: rounds of "Would you rather?" and "Guess the country" in game rooms, 20 seconds each,
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
 // games numbers per hour (Riyadh) for the Games page, and per question: how people vote, how often a clue is guessed
-const gHours = readJSON("ghours.json", {}), gQ = readJSON("gq.json", { wyr: {}, guess: {} });
+const gHours = readJSON("ghours.json", {}), gQ = readJSON("gq.json", {}); gQ.quiz ||= {};
 let gDirty = false;
 function gNote(f, n = 1) { const h = (gHours[peakKey()] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); h[f] = (h[f] || 0) + n; gDirty = true; }
 setInterval(() => {
@@ -326,21 +326,20 @@ setInterval(() => {
   const old = peakKey(Date.now() - 400 * 864e5); for (const k of Object.keys(gHours)) if (k < old) delete gHours[k];
   writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ);
 }, 60000);
-const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 5, WIN_MS = 7000;   // a match is 5 "Guess the country" rounds; the most points wins
-function gamePick(room) {
-  const kind = (room.gN || 0) % 2 ? "guess" : "wyr", list = kind === "wyr" ? WYR : GUESS;
-  const used = (room.gUsed ||= { wyr: [], guess: [] })[kind];
-  if (used.length >= list.length) used.length = 0;
-  let i; do i = Math.floor(Math.random() * list.length); while (used.includes(i));
-  used.push(i); return { kind, item: i };
+const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 12, WIN_MS = 7000;   // a match is 12 quiz rounds; a right answer is 10 points, up to 5 more for speed
+const KINDS = ["emoji", "flag", "cap", "trivia", "tf"];
+function gamePick(room) {   // the kinds take turns; inside a kind, no question comes back until all of them have been asked
+  const kind = KINDS[(room.gN || 0) % KINDS.length], ids = QUIZ.map((x, i) => x.k === kind ? i : -1).filter(i => i >= 0);
+  const used = ((room.gUsed ||= {})[kind] ||= []);
+  if (used.length >= ids.length) used.length = 0;
+  const free = ids.filter(i => !used.includes(i)), item = free[Math.floor(Math.random() * free.length)];
+  used.push(item); return { kind, item };
 }
 function gameStart(room) {
   if (room.gReset) { room.gReset = false; room.scores = {}; room.gi = 0; }
-  const { kind, item } = gamePick(room); room.gN = (room.gN || 0) + 1;
-  let order = null;
-  if (kind === "guess") { order = [0, 1, 2, 3].sort(() => Math.random() - .5); }   // the four countries in a shuffled order, the same for everyone
-  if (kind === "guess") room.gi = (room.gi || 0) + 1;
-  room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), done: false, gi: room.gi || 0 };
+  const { kind, item } = gamePick(room); room.gN = (room.gN || 0) + 1; room.gi = (room.gi || 0) + 1;
+  const n = nOpts(QUIZ[item]), order = kind === "tf" ? null : [...Array(n).keys()].sort(() => Math.random() - .5);   // the answers in a shuffled order, the same for everyone
+  room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), at: new Map(), done: false, gi: room.gi };
   const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1; gNote("rounds");
   for (const o of room) gameSync(room, o);
 }
@@ -350,14 +349,15 @@ function gameSync(room, c) {
   if (g.done) send(c, gameResult(room));
   if (g.win) send(c, g.win);
 }
+const gAnswer = g => g.kind === "tf" ? (QUIZ[g.item].a ? 0 : 1) : g.order.indexOf(0);
 function gameResult(room) {
-  const g = room.g, ans = g.kind === "guess" ? g.order.indexOf(0) : null;
-  return { t: "gres", n: g.n, votes: Object.fromEntries(g.votes), answer: ans, scores: room.scores || {}, next: Math.max(0, g.next - Date.now()) };
+  const g = room.g;
+  return { t: "gres", n: g.n, votes: Object.fromEntries(g.votes), answer: gAnswer(g), gain: g.gain || {}, scores: room.scores || {}, next: Math.max(0, g.next - Date.now()) };
 }
 function gameVote(c, n, i) {
   const room = c.room && rooms.get(c.room), g = room && room.g;
-  if (!g || g.done || g.n !== n || room.mode !== "game" || i < 0 || i > (g.kind === "wyr" ? 1 : 3)) return;
-  const first = !g.votes.has(c.id); g.votes.set(c.id, i);
+  if (!g || g.done || g.n !== n || room.mode !== "game" || !Number.isInteger(i) || i < 0 || i >= nOpts(QUIZ[g.item])) return;
+  const first = !g.votes.has(c.id); g.votes.set(c.id, i); g.at.set(c.id, Date.now());
   if (first) { const d = today().games; if (d) d.votes++; gNote("votes"); }
   for (const o of room) send(o, { t: "gvotes", n, voted: [...g.votes.keys()] });
   if ([...room].every(o => g.votes.has(o.id))) gameEnd(room);
@@ -365,11 +365,11 @@ function gameVote(c, n, i) {
 function gameEnd(room) {
   const g = room.g; if (!g || g.done) return;
   g.done = true; g.next = Date.now() + BREAK_MS;
-  if (g.kind === "guess") { const ans = g.order.indexOf(0); room.scores ||= {}; let ok = 0; for (const [id, v] of g.votes) if (v === ans) { room.scores[id] = (room.scores[id] || 0) + 1; ok++; }
-    if (g.votes.size) { const q = (gQ.guess[g.item] ||= [0, 0, 0]); q[0]++; q[1] += ok; q[2] += g.votes.size; gDirty = true; } }
-  else if (g.votes.size) { const q = (gQ.wyr[g.item] ||= [0, 0]); for (const v of g.votes.values()) q[v === 1 ? 1 : 0]++; gDirty = true; }
+  const ans = gAnswer(g), start = g.ends - ROUND_MS; room.scores ||= {}; g.gain = {}; let ok = 0;
+  for (const [id, v] of g.votes) if (v === ans) { const p = 10 + Math.round(5 * Math.max(0, 1 - ((g.at.get(id) || g.ends) - start) / ROUND_MS)); g.gain[id] = p; room.scores[id] = (room.scores[id] || 0) + p; ok++; }
+  if (g.votes.size) { const q = (gQ.quiz[g.item] ||= [0, 0, 0]); q[0]++; q[1] += ok; q[2] += g.votes.size; gDirty = true; }
   const r = gameResult(room); for (const o of room) send(o, r);
-  if (g.kind === "guess" && (room.gi || 0) >= MATCH) {   // the match is over: the winner card, then the scores start again
+  if ((room.gi || 0) >= MATCH) {   // the match is over: the winner card, then the scores start again
     const present = [...room].map(o => o.id), sc = room.scores || {}, top = Math.max(0, ...present.map(id => sc[id] || 0));
     g.win = { t: "gwin", scores: Object.fromEntries(present.map(id => [id, sc[id] || 0])), winners: top > 0 ? present.filter(id => (sc[id] || 0) === top) : [], top, of: MATCH };
     g.next = Date.now() + BREAK_MS + WIN_MS; room.gReset = true;
@@ -389,26 +389,26 @@ setInterval(() => {
   }
 }, 1000);
 // the questions in each language: written by Claude once per language, then kept
-const gbank = readJSON("gbank.json", {}), gbankBusy = new Map();
+const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), BANK_V = crypto.createHash("sha1").update(JSON.stringify(englishBank())).digest("hex").slice(0, 10);
 function getBank(lang) {
   const en = englishBank();
   if (lang === "en" || !LANGS[lang]) return Promise.resolve(en);
-  if (gbank[lang]) return Promise.resolve(gbank[lang]);
+  if (gbank[lang] && gbank[lang].v === BANK_V) return Promise.resolve(gbank[lang]);   // a copy made for older questions is made again
   if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])) });
   if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
   if (gbankBusy.has(lang)) return gbankBusy.get(lang);
   const job = (async () => {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 6000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a casual party game: short, natural, friendly. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(en) }] }),
-      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 16000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of cities, people and things. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(en) }] }),
+      signal: AbortSignal.timeout(150000),
     });
     if (!r.ok) throw new Error("gbank_" + r.status);
     const j = await r.json(); noteUse(j.usage, "bank");
     const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
     const b = JSON.parse(raw);
-    if (!Array.isArray(b.q) || b.q.length !== en.q.length || b.q.some(r => !Array.isArray(r) || r.length !== 3 || r.some(x => typeof x !== "string")) || !b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string")) throw new Error("gbank_shape");
-    gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
+    if (!Array.isArray(b.q) || b.q.length !== en.q.length || b.q.some((r, i) => !Array.isArray(r) || r.length !== en.q[i].length || r.some(x => typeof x !== "string")) || !b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}")) throw new Error("gbank_shape");
+    b.v = BANK_V; gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
   })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); return en; }).finally(() => gbankBusy.delete(lang));
   gbankBusy.set(lang, job); return job;
 }
@@ -786,9 +786,8 @@ async function admin(req, res, p) {
     const from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
     for (const [k, v] of Object.entries(gHours)) { if (k >= from) hours[k] = v; const d = (days[k.slice(0, 10)] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); for (const f in d) d[f] += v[f] || 0; }
     const dk = dayKey(), yk = dayKey(Date.now() - 864e5);
-    const wyr = WYR.map((w, i) => ({ i, q: w[0], a: w[1] + " " + w[2], b: w[3] + " " + w[4], n: gQ.wyr[i] || [0, 0] }));
-    const guess = GUESS.map((g, i) => ({ i, clue: g[0], ans: g[2], n: gQ.guess[i] || [0, 0, 0] }));
-    return json(res, 200, { hour: peakKey(), hours, days, src: { today: (stats.days[dk] && stats.days[dk].games && stats.days[dk].games.src) || {}, yesterday: (stats.days[yk] && stats.days[yk].games && stats.days[yk].games.src) || {} }, now: [...rooms.values()].filter(r => r.mode === "game").reduce((n, r) => n + r.size, 0), wyr, guess });
+    const quiz = QUIZ.map((x, i) => ({ i, k: x.k, clue: x.clue, cc: x.k === "emoji" || x.k === "flag" ? x.cc[0] : x.of, q: x.q, ans: x.k === "tf" ? (x.a ? "True" : "False") : x.o ? x.o[0] : x.cc[0], n: gQ.quiz[i] || [0, 0, 0] }));
+    return json(res, 200, { hour: peakKey(), hours, days, src: { today: (stats.days[dk] && stats.days[dk].games && stats.days[dk].games.src) || {}, yesterday: (stats.days[yk] && stats.days[yk].games && stats.days[yk].games.src) || {} }, now: [...rooms.values()].filter(r => r.mode === "game").reduce((n, r) => n + r.size, 0), quiz });
   }
   if (p === "/admin/api/aicost") {   // hourly for the last 48 hours, daily for the rest, each with its cost
     const hk = peakKey(), from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
@@ -902,9 +901,9 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/gbank") {
     const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en");
     const L = LANGS[lang] && settings.languages.includes(lang) ? lang : "en";
-    const ready = L === "en" || gbank[L] || process.env.MOCK_TRANSLATE;
+    const ready = L === "en" || (gbank[L] && gbank[L].v === BANK_V) || process.env.MOCK_TRANSLATE;
     const job = getBank(L);   // the first time a language is asked for, English goes out now and the page asks again shortly
-    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ ...b, wyrE: WYR, guess: GUESS })); });
+    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ q: b.q, text: b.text, pending: b.pending, items: quizMeta })); });
   }
   if (p === "/api/contact" && req.method === "POST") {
     const ip = ipOf(req), n = Date.now();
