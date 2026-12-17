@@ -491,11 +491,16 @@ function tickRun(){clearTimeout(tqT);if(hsTick||!tq.length)return;const wait=sta
   hsTick=setTimeout(()=>{T.textContent="";T.append(tickMsg(cc));const H=$("#hs");if(T.scrollWidth>H.clientWidth-18){T.textContent="";T.append(tickMsg(cc,t().tickS))}if(T.scrollWidth>H.clientWidth-18){T.textContent="";T.append(tickMsg(cc,"{c}"))}T.classList.remove("out");
     hsTick=setTimeout(()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)},4000)},350)}
 let msT=0;
+let msTurn=false;
 function missionRun(){clearTimeout(msT);msT=setTimeout(missionRun,1000);
   if(hsTick||tq.length||!wide()||Date.now()-statsAt<9000)return;
   const T=$("#hsT"),H=$("#hs"),room=()=>H.clientWidth-18;T.classList.add("out");
   const put=txt=>{T.textContent="";const s=h("span","msn",txt);s.dir="auto";T.append(s);return s};
   const back=()=>{T.classList.add("out");setTimeout(()=>{hsTick=0;T.classList.remove("mq");T.style.maxWidth="";T.style.direction="";T.textContent="";drawHs();T.classList.remove("out");statsAt=Date.now();tickRun()},350)};
+  // when the line is too narrow for the translated count, it gets a turn of its own, taking turns with the mission line
+  if(hsMode>0&&DAY&&DAY.translated&&(msTurn=!msTurn)){hsTick=setTimeout(()=>{T.textContent="";T.append(part(t().st2,{t:DAY.translated},"h"));
+    if(T.scrollWidth>room()){T.textContent="";T.append(part(t().st2,{t:DAY.translated},"h",true))}
+    T.classList.remove("out");hsTick=setTimeout(back,6000)},350);return}
   hsTick=setTimeout(()=>{let s=put(MISSION[lang]||MISSION.en),stay=6000;
     if(T.scrollWidth>room())s=put(MISSION_S[lang]||MISSION_S.en);   // the short wording
     if(T.scrollWidth>room()){
