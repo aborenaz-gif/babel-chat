@@ -332,8 +332,10 @@ function gamePick(room) {   // the kinds take turns; inside a kind, no question 
   const kind = KINDS[(room.gN || 0) % KINDS.length], ids = QUIZ.map((x, i) => x.k === kind ? i : -1).filter(i => i >= 0);
   const used = ((room.gUsed ||= {})[kind] ||= []);
   if (used.length >= ids.length) used.length = 0;
-  const free = ids.filter(i => !used.includes(i)), item = free[Math.floor(Math.random() * free.length)];
-  used.push(item); return { kind, item };
+  const free = ids.filter(i => !used.includes(i)), players = [...room];   // fewest players in the room have seen it before
+  const seenBy = i => players.reduce((n, o) => n + (o.gSeen && o.gSeen.has(i) ? 1 : 0), 0), least = Math.min(...free.map(seenBy)), best = free.filter(i => seenBy(i) === least);
+  const item = best[Math.floor(Math.random() * best.length)];
+  used.push(item); for (const o of players) (o.gSeen ||= new Set()).add(item); return { kind, item };
 }
 function gameStart(room) {
   if (room.gReset) { room.gReset = false; room.scores = {}; room.gi = 0; }
@@ -390,25 +392,40 @@ setInterval(() => {
 }, 1000);
 // the questions in each language: written by Claude once per language, then kept
 const gbank = readJSON("gbank.json", {}), gbankBusy = new Map(), BANK_V = crypto.createHash("sha1").update(JSON.stringify(englishBank())).digest("hex").slice(0, 10);
+async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the same JSON back in the language
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 12000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of countries, cities, people and things. Translate the values of \"cities\", never its keys. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(obj) }] }),
+    signal: AbortSignal.timeout(150000),
+  });
+  if (!r.ok) throw new Error("gbank_" + r.status);
+  const j = await r.json(); noteUse(j.usage, "bank");
+  return JSON.parse((j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+}
 function getBank(lang) {
   const en = englishBank();
   if (lang === "en" || !LANGS[lang]) return Promise.resolve(en);
   if (gbank[lang] && gbank[lang].v === BANK_V) return Promise.resolve(gbank[lang]);   // a copy made for older questions is made again
-  if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])) });
+  if (process.env.MOCK_TRANSLATE) return Promise.resolve({ q: en.q.map(r => r.map(x => "[" + lang + "] " + x)), text: Object.fromEntries(Object.entries(en.text).map(([k, v]) => [k, "[" + lang + "] " + v])), cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, "[" + lang + "] " + k])) });
   if (!settings.claudeKey || overBudget()) return Promise.resolve(en);
   if (gbankBusy.has(lang)) return gbankBusy.get(lang);
-  const job = (async () => {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: settings.claudeModel, ...NO_THINK, max_tokens: 16000, system: "Translate every string value of this JSON into " + LANGS[lang] + " for a quiz game: accurate, short and natural. Use the usual local names of cities, people and things. Keep {c} as it is. Keep the same keys, array order and length. Answer with the JSON only.", messages: [{ role: "user", content: JSON.stringify(en) }] }),
-      signal: AbortSignal.timeout(150000),
-    });
-    if (!r.ok) throw new Error("gbank_" + r.status);
-    const j = await r.json(); noteUse(j.usage, "bank");
-    const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
-    const b = JSON.parse(raw);
-    if (!Array.isArray(b.q) || b.q.length !== en.q.length || b.q.some((r, i) => !Array.isArray(r) || r.length !== en.q[i].length || r.some(x => typeof x !== "string")) || !b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}")) throw new Error("gbank_shape");
-    b.v = BANK_V; gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
+  const job = (async () => {   // in pieces of 50 questions, four at a time; the labels and city names are one more piece
+    const rows = en.q.map((r, i) => r.length ? i : -1).filter(i => i >= 0), parts = [];
+    for (let i = 0; i < rows.length; i += 50) parts.push(rows.slice(i, i + 50));
+    const q = en.q.map(r => r.length ? null : []);
+    const one = async ids => { for (let t = 0; ; t++) { try {
+      const b = await claudeJSON(lang, { q: ids.map(i => en.q[i]) });
+      if (!Array.isArray(b.q) || b.q.length !== ids.length || b.q.some((r, k) => !Array.isArray(r) || r.length !== en.q[ids[k]].length || r.some(x => typeof x !== "string" || !x))) throw new Error("gbank_shape");
+      ids.forEach((i, k) => q[i] = b.q[k]); return;
+    } catch (e) { if (t) throw e; } } };
+    const head = (async () => { for (let t = 0; ; t++) { try {
+      const b = await claudeJSON(lang, { text: en.text, cities: en.cities });
+      if (!b.text || Object.keys(en.text).some(k => typeof b.text[k] !== "string") || !String(b.text.capQ).includes("{c}") || !b.cities || Object.keys(en.cities).some(k => typeof b.cities[k] !== "string")) throw new Error("gbank_shape_text");
+      return b;
+    } catch (e) { if (t) throw e; } } })();
+    const queue = [...parts]; await Promise.all([head, ...Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); })]);
+    const hb = await head, b = { q, text: hb.text, cities: Object.fromEntries(Object.keys(en.cities).map(k => [k, hb.cities[k]])), v: BANK_V };
+    gbank[lang] = b; writeJSON("gbank.json", gbank); return b;
   })().catch(e => { console.error("gbank", lang, String(e.message).slice(0, 80)); return en; }).finally(() => gbankBusy.delete(lang));
   gbankBusy.set(lang, job); return job;
 }
@@ -903,7 +920,7 @@ const server = http.createServer(async (req, res) => {
     const L = LANGS[lang] && settings.languages.includes(lang) ? lang : "en";
     const ready = L === "en" || (gbank[L] && gbank[L].v === BANK_V) || process.env.MOCK_TRANSLATE;
     const job = getBank(L);   // the first time a language is asked for, English goes out now and the page asks again shortly
-    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ q: b.q, text: b.text, pending: b.pending, items: quizMeta })); });
+    return (ready ? job : Promise.resolve({ ...englishBank(), pending: true })).then(b => { res.writeHead(200, { "content-type": "application/json", "cache-control": b.pending ? "no-store" : "public, max-age=600" }); res.end(JSON.stringify({ q: b.q, text: b.text, cities: b.cities || {}, pending: b.pending, v: BANK_V, items: quizMeta })); });
   }
   if (p === "/api/contact" && req.method === "POST") {
     const ip = ipOf(req), n = Date.now();
@@ -1015,6 +1032,7 @@ wss.on("connection", (ws, req) => {
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
+    if (m.t === "join" && m.gseen && m.gseen.v === BANK_V && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-3000).filter(i => Number.isInteger(i) && i >= 0 && i < QUIZ.length));   // the questions this player has already had
     if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
       if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;

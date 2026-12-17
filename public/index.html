@@ -554,7 +554,9 @@ function tick(cc){if(!cc)return;
   if(wide()){if(!tq.includes(cc)){tq.push(cc);if(tq.length>2)tq.shift()}tickRun();return}
   if(inRoom)return;const el=$("#tick");el.textContent="";const s=document.createElement("span");s.append(tickMsg(cc));el.append(s)}
 const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return ""}})();
-const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+const gSeenGet=()=>{try{return JSON.parse(localStorage.getItem("sa.gseen")||"null")}catch(e){return null}};
+function gSeenAdd(i){if(!BANK||!BANK.v)return;let s=gSeenGet();if(!s||s.v!==BANK.v)s={v:BANK.v,ids:[]};if(!s.ids.includes(i)){s.ids.push(i);if(s.ids.length>3000)s.ids=s.ids.slice(-3000)}try{localStorage.setItem("sa.gseen",JSON.stringify(s))}catch(e){}}
+const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID;if(o.t==="join"&&o.mode==="game"){const s=gSeenGet();if(s)o.gseen=s}}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 let saveT=0;
 function saveSess(){clearTimeout(saveT);saveT=setTimeout(()=>{try{if(inRoom&&me&&myRoom)sessionStorage.setItem("sa.sess",JSON.stringify({gmode,me,myRoom,mem,feed:feed.slice(-150),tr:[...tr].slice(-150),seats:[...seats],at:Date.now()}));else sessionStorage.removeItem("sa.sess")}catch(e){}},250)}
 function loadSess(){try{const s=JSON.parse(sessionStorage.getItem("sa.sess")||"null");if(!s||Date.now()-s.at>85000)return null;return s}catch(e){return null}}
@@ -573,7 +575,7 @@ function on(d){
   else if(d.t==="joined"){clearReply();votes.clear();restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",key:pendNote,ok:1});pendNote=""}if(d.mode&&d.mode!==gmode)setMode(d.mode);if(gmode==="game"){feed.push({k:"s",text:x.gHi})}else{feed.push({k:"s",key:"joined"});feed.push({k:"s",key:"msn",msn:1});if(mem.length<2){feed.push({k:"s",key:"alone"});const r=myRoom;setTimeout(()=>{if(gmode==="chat"&&myRoom===r&&mem.length<2&&!feed.some(f=>f.k==="n")){feed.push({k:"n",kind:"wait"});render()}},8000)}}}
   else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",key:"came",lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",key:"left",lang:w&&w.lang,cc:w&&w.cc});if(gmode==="chat"&&mem.length<2&&feed.some(f=>f.k==="m"&&f.from!==me)&&!feed.some(f=>f.k==="n"&&f.kind==="empty")){const r=myRoom;setTimeout(()=>{if(myRoom===r&&mem.length<2){feed.push({k:"n",kind:"empty"});render()}},1500)}}
-  else if(d.t==="ground"){G={n:d.n,kind:d.kind,item:d.item,order:d.order,ends:Date.now()+d.left,dur:d.dur||20000,gi:d.gi||0,of:d.of||5,voted:d.voted||[],mine:d.mine,scores:d.scores||{},res:null};drawStage();render();return}
+  else if(d.t==="ground"){gSeenAdd(d.item);G={n:d.n,kind:d.kind,item:d.item,order:d.order,ends:Date.now()+d.left,dur:d.dur||20000,gi:d.gi||0,of:d.of||5,voted:d.voted||[],mine:d.mine,scores:d.scores||{},res:null};drawStage();render();return}
   else if(d.t==="gvotes"){if(G&&G.n===d.n){G.voted=d.voted;drawStage()}return}
   else if(d.t==="gres"){if(G&&G.n===d.n){const old=G.scores||{};G.res=d;G.scores=d.scores||G.scores;G.next=Date.now()+(d.next||0);gBump=Object.keys(G.scores).filter(k=>(G.scores[k]||0)>(old[k]||0));drawStage();render();setTimeout(()=>{gBump=[]},800)}return}
   else if(d.t==="gwin"){if(G){G.win=d;G.scores=d.scores;drawStage();render();if(d.winners.length)confetti()}return}
@@ -702,7 +704,7 @@ function sendReport(kind){const x=t();if(!repWho){$("#repErr").textContent=x.rep
 // games centre: the round on top, the chat underneath
 let G=null,BANK=null,bankLang="",gBump=[];
 function confetti(){for(let i=0;i<22;i++){const c=h("div","conf",["🎉","⭐","✨","🎊"][i%4]);c.style.left=Math.random()*100+"vw";c.style.animationDelay=Math.random()*.7+"s";document.body.append(c);setTimeout(()=>c.remove(),3200)}}
-function loadBank(again){if(!again&&BANK&&bankLang===lang&&!BANK.pending)return;bankLang=lang;fetch("/api/gbank?v=2&lang="+encodeURIComponent(lang),{cache:again?"no-store":"default"}).then(r=>r.json()).then(b=>{if(bankLang===lang){BANK=b;drawStage();if(b.pending)setTimeout(()=>{if(gmode==="game")loadBank(true)},20000)}}).catch(()=>{})}
+function loadBank(again){if(!again&&BANK&&bankLang===lang&&!BANK.pending)return;bankLang=lang;fetch("/api/gbank?v=3&lang="+encodeURIComponent(lang),{cache:again?"no-store":"default"}).then(r=>r.json()).then(b=>{if(bankLang===lang){BANK=b;drawStage();if(b.pending)setTimeout(()=>{if(gmode==="game")loadBank(true)},20000)}}).catch(()=>{})}
 const regionName=cc=>{try{return new Intl.DisplayNames([lang,"en"],{type:"region"}).of(cc.toUpperCase())}catch(e){return cName(cc)}};
 function gflag(id){const m=mem.find(x=>x.id===id);return m?fl(m.lang,m.cc):h("span",null,"•")}
 function drawStage(){const S=$("#stage");if(!S||gmode!=="game")return;const x=t();S.textContent="";
@@ -721,7 +723,7 @@ function drawStage(){const S=$("#stage");if(!S||gmode!=="game")return;const x=t(
   let opts=[];const ord=G.order||[0,1];
   if(it.k==="emoji"){S.append(h("div","gq",TX.emojiQ),h("div","gclue",it.clue));opts=ord.map(k=>[regionName(it.cc[k]),it.cc[k]])}
   else if(it.k==="flag"){const im=fl("en",it.cc[0]);im.classList.add("gflag");S.append(im,h("div","gq",TX.flagQ));opts=ord.map(k=>[regionName(it.cc[k])])}
-  else if(it.k==="cap"){S.append(h("div","gq",String(TX.capQ||"{c}").replace("{c}",regionName(it.of))));opts=ord.map(k=>[W[k]])}
+  else if(it.k==="cap"){S.append(h("div","gq",String(TX.capQ||"{c}").replace("{c}",regionName(it.of))));opts=ord.map(k=>[it.auto?(BANK.cities&&BANK.cities[it.o[k]])||it.o[k]:W[k]])}
   else if(it.k==="trivia"){S.append(h("div","gq",W[0]));opts=ord.map(k=>[W[1+k]])}
   else{S.append(h("div","gq",W[0]));opts=[[TX.yes||"✓"],[TX.no||"✗"]]}
   const box=h("div","gops"+(it.k==="tf"?" g2":" g4"));
@@ -732,7 +734,7 @@ function drawStage(){const S=$("#stage");if(!S||gmode!=="game")return;const x=t(
     b.onclick=()=>{if(G.res)return;G.mine=i;out({t:"gvote",n:G.n,i});drawStage()};box.append(b)});
   S.append(box);const note=h("div","gnote");
   if(G.res){const mine=G.res.votes[me],ok=mine===G.res.answer,v=h("div","gres "+(ok?"ok":mine==null?"":"no"));v.append(ok?x.gRight.replace("{p}",G.res.gain&&G.res.gain[me]||10):mine==null?x.gLate:x.gWrong);S.append(v);
-    const why=h("div","gwhy");why.append(h("b",null,"💡"),W[W.length-1]);S.append(why)}
+    if(W.length){const why=h("div","gwhy");why.append(h("b",null,"💡"),W[W.length-1]);S.append(why)}}
   S.append(note);
   const tickF=()=>{if(!G||G.wait)return;const now=Date.now();
     if(G.res){tm.textContent="";bi.style.width="0";note.textContent="";note.append(x.gNext.replace("{s}",Math.max(0,Math.ceil((G.next-now)/1000))))}
