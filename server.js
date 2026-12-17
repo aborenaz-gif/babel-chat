@@ -271,6 +271,7 @@ const members = room => [...room].map(c => ({ id: c.id, lang: c.lang, cc: dcc(c)
 function leave(c) {
   const room = c.room && rooms.get(c.room);
   if (!room) return;
+  if (room.mode === "game" && c.gameAt) { const sec = Math.min(4 * 3600, Math.round((Date.now() - c.gameAt) / 1000)); if (sec >= 5) { gNote("secs", sec); gNote("stays"); } c.gameAt = 0; }
   room.delete(c);
   for (const o of room) send(o, { t: "left", id: c.id, members: members(room) });
   if (!room.size) rooms.delete(c.room); else { markLonely(room, Date.now()); if (room.g && !room.g.done && [...room].every(o => room.g.votes.has(o.id))) gameEnd(room); }
@@ -290,7 +291,7 @@ function resume(c, r) {
   room.mode ||= c.mode || "chat";
   send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize, mode: room.mode });
   if (ghost && ghost.buf) for (const o of ghost.buf) if (!String(o.t).startsWith("g")) send(c, o);           // what they missed while away (the game state is sent fresh below)
-  if (room.mode === "game") gameSync(room, c);
+  if (room.mode === "game") { c.gameAt = (ghost && ghost.gameAt) || Date.now(); gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
   return true;
 }
@@ -316,6 +317,15 @@ function countVisit(req) {
 }
 /* Games centre: rounds of "Would you rather?" and "Guess the country" in game rooms, 20 seconds each,
    run by the server so everyone in the room sees the same round. A round starts once two people are in. */
+// games numbers per hour (Riyadh) for the Games page, and per question: how people vote, how often a clue is guessed
+const gHours = readJSON("ghours.json", {}), gQ = readJSON("gq.json", { wyr: {}, guess: {} });
+let gDirty = false;
+function gNote(f, n = 1) { const h = (gHours[peakKey()] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); h[f] = (h[f] || 0) + n; gDirty = true; }
+setInterval(() => {
+  if (!gDirty) return; gDirty = false;
+  const old = peakKey(Date.now() - 400 * 864e5); for (const k of Object.keys(gHours)) if (k < old) delete gHours[k];
+  writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ);
+}, 60000);
 const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 5, WIN_MS = 7000;   // a match is 5 "Guess the country" rounds; the most points wins
 function gamePick(room) {
   const kind = (room.gN || 0) % 2 ? "guess" : "wyr", list = kind === "wyr" ? WYR : GUESS;
@@ -331,7 +341,7 @@ function gameStart(room) {
   if (kind === "guess") { order = [0, 1, 2, 3].sort(() => Math.random() - .5); }   // the four countries in a shuffled order, the same for everyone
   if (kind === "guess") room.gi = (room.gi || 0) + 1;
   room.g = { n: room.gN, kind, item, order, ends: Date.now() + ROUND_MS, votes: new Map(), done: false, gi: room.gi || 0 };
-  const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1;
+  const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.rounds++; d[kind] = (d[kind] || 0) + 1; gNote("rounds");
   for (const o of room) gameSync(room, o);
 }
 function gameSync(room, c) {
@@ -348,20 +358,22 @@ function gameVote(c, n, i) {
   const room = c.room && rooms.get(c.room), g = room && room.g;
   if (!g || g.done || g.n !== n || room.mode !== "game" || i < 0 || i > (g.kind === "wyr" ? 1 : 3)) return;
   const first = !g.votes.has(c.id); g.votes.set(c.id, i);
-  if (first) { const d = today().games; if (d) d.votes++; }
+  if (first) { const d = today().games; if (d) d.votes++; gNote("votes"); }
   for (const o of room) send(o, { t: "gvotes", n, voted: [...g.votes.keys()] });
   if ([...room].every(o => g.votes.has(o.id))) gameEnd(room);
 }
 function gameEnd(room) {
   const g = room.g; if (!g || g.done) return;
   g.done = true; g.next = Date.now() + BREAK_MS;
-  if (g.kind === "guess") { const ans = g.order.indexOf(0); room.scores ||= {}; for (const [id, v] of g.votes) if (v === ans) room.scores[id] = (room.scores[id] || 0) + 1; }
+  if (g.kind === "guess") { const ans = g.order.indexOf(0); room.scores ||= {}; let ok = 0; for (const [id, v] of g.votes) if (v === ans) { room.scores[id] = (room.scores[id] || 0) + 1; ok++; }
+    if (g.votes.size) { const q = (gQ.guess[g.item] ||= [0, 0, 0]); q[0]++; q[1] += ok; q[2] += g.votes.size; gDirty = true; } }
+  else if (g.votes.size) { const q = (gQ.wyr[g.item] ||= [0, 0]); for (const v of g.votes.values()) q[v === 1 ? 1 : 0]++; gDirty = true; }
   const r = gameResult(room); for (const o of room) send(o, r);
   if (g.kind === "guess" && (room.gi || 0) >= MATCH) {   // the match is over: the winner card, then the scores start again
     const present = [...room].map(o => o.id), sc = room.scores || {}, top = Math.max(0, ...present.map(id => sc[id] || 0));
     g.win = { t: "gwin", scores: Object.fromEntries(present.map(id => [id, sc[id] || 0])), winners: top > 0 ? present.filter(id => (sc[id] || 0) === top) : [], top, of: MATCH };
     g.next = Date.now() + BREAK_MS + WIN_MS; room.gReset = true;
-    const d = today().games; if (d) d.matches = (d.matches || 0) + 1;
+    const d = today().games; if (d) d.matches = (d.matches || 0) + 1; gNote("matches");
     setTimeout(() => { if (room.g === g) for (const o of room) send(o, g.win); }, 2500);
   }
 }
@@ -486,7 +498,7 @@ function placeInto(c, best, moved) {
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
   send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
-  if (room.mode === "game") gameSync(room, c);
+  if (room.mode === "game") { if (!c.gameAt) c.gameAt = now; gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
   if (!moved) ticker(c);
 }
@@ -770,6 +782,14 @@ async function admin(req, res, p) {
     const wk = Date.now() - 7 * 864e5, recent = ratings.filter(r => r.at > wk);
     return json(res, 200, { count: ratings.length, avg: ratings.length ? sum / ratings.length : null, week: recent.length, weekAvg: recent.length ? recent.reduce((a, r) => a + r.stars, 0) / recent.length : null, dist, items: ratings.slice(-500).reverse() });
   }
+  if (p === "/admin/api/games") {   // the Games page: hourly for 48 hours, daily for the rest, sources, and every question's numbers
+    const from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
+    for (const [k, v] of Object.entries(gHours)) { if (k >= from) hours[k] = v; const d = (days[k.slice(0, 10)] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); for (const f in d) d[f] += v[f] || 0; }
+    const dk = dayKey(), yk = dayKey(Date.now() - 864e5);
+    const wyr = WYR.map((w, i) => ({ i, q: w[0], a: w[1] + " " + w[2], b: w[3] + " " + w[4], n: gQ.wyr[i] || [0, 0] }));
+    const guess = GUESS.map((g, i) => ({ i, clue: g[0], ans: g[2], n: gQ.guess[i] || [0, 0, 0] }));
+    return json(res, 200, { hour: peakKey(), hours, days, src: { today: (stats.days[dk] && stats.days[dk].games && stats.days[dk].games.src) || {}, yesterday: (stats.days[yk] && stats.days[yk].games && stats.days[yk].games.src) || {} }, now: [...rooms.values()].filter(r => r.mode === "game").reduce((n, r) => n + r.size, 0), wyr, guess });
+  }
   if (p === "/admin/api/aicost") {   // hourly for the last 48 hours, daily for the rest, each with its cost
     const hk = peakKey(), from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
     for (const [k, v] of Object.entries(aiHours)) { if (k >= from) hours[k] = { ...v, cost: aiCost(v) }; const d = (days[k.slice(0, 10)] ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0 }); for (const f in d) d[f] += v[f] || 0; }
@@ -996,7 +1016,7 @@ wss.on("connection", (ws, req) => {
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
-    if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
+    if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
       if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
@@ -1064,6 +1084,7 @@ const flush = () => {
   try { writeJSON("ratings.json", ratings); } catch {}
   try { notePeak(); writeJSON("peaks.json", peaks); } catch {}
   try { writeJSON("aihours.json", aiHours); } catch {}
+  try { writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ); } catch {}
   for (const c of clients) { send(c, { t: "restarting" }); }
   setTimeout(() => { for (const c of clients) try { c.ws.close(1012, "restart"); } catch {} process.exit(0); }, 300);
 };
