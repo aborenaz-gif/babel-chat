@@ -136,7 +136,8 @@ textarea{min-height:70px;resize:vertical}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
 .panel h3{margin:0 0 4px;font-size:16px}
 .panel .muted{margin:0 0 12px}
-.cols{display:flex;gap:4px;height:170px;direction:ltr}
+.cols{display:flex;gap:4px;height:170px;direction:ltr;position:relative}.cols>div{cursor:pointer}.cols>div.on i{background:var(--pri2)}
+.ctip{font-style:normal;position:absolute;top:-6px;z-index:5;background:var(--ink,#2c2118);color:#fff;font-size:12px;font-weight:700;padding:5px 9px;border-radius:9px;max-width:100%;width:max-content;box-sizing:border-box;line-height:1.4;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.2);animation:ctipIn .15s ease-out}@keyframes ctipIn{from{opacity:0;transform:translateY(4px)}}
 .cols>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;height:100%}
 .cols b{height:16px;flex:none;font-size:9px;letter-spacing:-.2px;line-height:16px;color:var(--mut);font-weight:600;text-align:center;white-space:nowrap;overflow:visible}
 .cols .bx{flex:1;position:relative;min-height:0}
@@ -473,7 +474,7 @@ function bucketsFor(range,nowKey){
   else{const ks=Object.keys(PK.peaks);const y0=ks.length?+ks.sort()[0].slice(0,4):now.getUTCFullYear();for(let y=y0;y<=now.getUTCFullYear();y++)out.push({pre:String(y),lab:String(y),tip:String(y)})}
   return out}
 function drawPeaks(){
-  if(!PK)return;const ks=Object.keys(PK.peaks),B=bucketsFor(onlRange,PK.hour);
+  if(!PK)return;segNames();const ks=Object.keys(PK.peaks),B=bucketsFor(onlRange,PK.hour);
   const vals=B.map(b=>{let m=null;for(const k of (b.keys||ks)){const v=PK.peaks[k];if(v==null)continue;
     if(b.pre&&!k.startsWith(b.pre))continue;if(b.from&&(k<b.from||k>=b.to))continue;m=Math.max(m??0,v)}return m});
   cols($("#onlChart"),vals.map(v=>v||0),B.map(b=>b.lab),B.length-1);
@@ -519,7 +520,7 @@ function gmBuckets(){const P=GM,H=P.hour,base=new Date(H.slice(0,10)+"T00:00:00Z
   else{for(let i=11;i>=0;i--){const d=new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()-i,1)),pre=d.toISOString().slice(0,7),lab=new Intl.DateTimeFormat(loc,{month:"short",timeZone:"UTC"}).format(d);out.push({lab,tip:lab+" "+d.getUTCFullYear(),v:sum(Object.keys(P.days).filter(k=>k.startsWith(pre)).map(k=>P.days[k]))})}}
   return {out,sum}}
 const mins=v=>v&&v.stays?Math.round(v.secs/v.stays/6)/10:0;
-function segNames(){const n=EN_UI()?["Hour","Day","Week","Month"]:["ساعة","يوم","أسبوع","شهر"];for(const id of ["#gmSeg","#costSeg"])document.querySelectorAll(id+" [data-r]").forEach((b,i)=>b.textContent=n[i])}
+function segNames(){const n=EN_UI()?["Hour","Day","Week","Month","Year"]:["ساعة","يوم","أسبوع","شهر","سنة"];for(const id of ["#gmSeg","#costSeg","#onlSeg","#regSeg"])document.querySelectorAll(id+" [data-r]").forEach((b,i)=>b.textContent=n[i])}
 function drawGames(){if(!GM)return;segNames();const {out,sum}=gmBuckets();cols($("#gmChart"),out.map(b=>(b.v&&b.v.joins)||0),out.map(b=>b.lab),out.length-1);
   [...$("#gmChart").children].forEach((d,i)=>{const v=out[i].v;d.title=out[i].tip+" · "+(v&&(v.joins||v.rounds)?num(v.joins||0)+" "+L("لاعب")+" · "+num(v.rounds||0)+" "+L("جولة")+" · "+num(v.votes||0)+" "+L("تصويت")+" · "+num(v.matches||0)+" "+L("مباراة"):L("ما فيه بيانات"))});
   const t=sum(out.map(b=>b.v));$("#gmSum").textContent=t.joins||t.rounds?L("المجموع")+" "+num(t.joins)+" "+L("لاعب")+" · "+num(t.rounds)+" "+L("جولة")+" · "+num(t.matches)+" "+L("مباراة")+" · "+L("متوسط البقاء")+" "+mins(t)+" "+L("دقيقة"):L("ما فيه بيانات للحين")}
@@ -590,11 +591,17 @@ function card(g,ic,title,info,val,unit,bd){
   const ti=h("div","t",title);ti.title=info;c.append(ti);const v=h("div","v",val);if(unit)v.append(h("small",null,unit));c.append(v);
   if(bd){c.append(h("span","bd "+bd.c,bd.t))}return c}
 const short=v=>v>=1e6?(Math.round(v/1e5)/10)+"M":v>=1e4?Math.round(v/1e3)+"K":v>=1e3?(Math.round(v/100)/10)+"K":String(v);
-function cols(el,vals,labels,hi){el.textContent="";const m=Math.max(1,...vals);const wide=(el.clientWidth||600)/vals.length>=19;const mi=vals.indexOf(Math.max(...vals));
+function cols(el,vals,labels,hi){el.textContent="";const m=Math.max(1,...vals);const per=(el.clientWidth||600)/vals.length,wide=per>=19;const mi=vals.indexOf(Math.max(...vals));
+  const lw=Math.max(0,...labels.map(l=>String(l||"").length))*6+6,step=Math.max(1,Math.ceil(lw/per));   // on a narrow screen, every other label (or fewer) so they never run together
   vals.forEach((v,i)=>{const d=h("div");d.title=(labels[i]||i)+" · "+num(v);
     d.append(h("b",null,v&&(wide||i===mi||i===hi)?short(v):""));
     const bx=h("div","bx"),b=h("i",i===hi?"now":"");b.style.height=(v/m*100)+"%";bx.append(b);
-    d.append(bx,h("span",null,labels[i]||"\u00a0"));el.append(d)})}
+    d.append(bx,h("span",null,((vals.length-1-i)%step?"":labels[i])||"\u00a0"));el.append(d)})}
+// tap a bar to see its number (phones have no hover); the bubble shows what the bar's tooltip says
+document.addEventListener("click",e=>{document.querySelectorAll(".ctip").forEach(t=>t.remove());document.querySelectorAll(".cols>div.on").forEach(d=>d.classList.remove("on"));
+  const d=e.target.closest(".cols>div");if(!d||!d.title)return;const c=d.parentElement,t=h("em","ctip",d.title);d.classList.add("on");c.append(t);
+  const cr=c.getBoundingClientRect(),dr=d.getBoundingClientRect(),w=t.offsetWidth,x=Math.min(Math.max(0,dr.left-cr.left+dr.width/2-w/2),cr.width-w);t.style.left=x+"px";
+  clearTimeout(cols.tt);cols.tt=setTimeout(()=>{t.remove();d.classList.remove("on")},4000)});
 function rows(el,entries,lab){el.textContent="";if(!entries.length){el.append(h("div","empty",L("ما فيه بيانات للحين")));return}const m=Math.max(...entries.map(e=>e[1]));entries.forEach(([k,v])=>{const r=h("div","row");const l=h("div");lab(l,k);const b=h("div","bar");const i=h("i");i.style.width=(v/m*100)+"%";b.append(i);r.append(l,b,h("div","n",num(v)));el.append(r)})}
 
 const KIND={ai_contact:["AI: محاولة تواصل خارجي","AI: off-site contact"],bot_notype:["بوت محتمل: بدون كتابة","Possible bot: no typing"],bot_repeat:["بوت محتمل: رسالة مكررة","Possible bot: repeated message"],email:["إيميل","Email"],phone:["رقم جوال","Phone"],link:["رابط","Link"],snapchat:["سناب","Snapchat"],instagram:["انستغرام","Instagram"],twitter:["تويتر / X","Twitter / X"],tiktok:["تيك توك","TikTok"],telegram:["تلقرام","Telegram"],whatsapp:["واتساب","WhatsApp"],facebook:["فيسبوك","Facebook"],discord:["ديسكورد","Discord"],social:["طلب تواصل","Contact request"],handle:["@يوزر","@handle"],__kicked:["انطردوا","Removed"],ai_sexual:["محتوى جنسي","Sexual"],ai_harassment:["إساءة / تحرش","Abuse / harassment"],ai_hate:["كراهية","Hate"],ai_threat:["تهديد","Threat"],ai_minor:["قاصر","Minor"]};
