@@ -406,9 +406,11 @@ async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the
 }
 // every language's copy is made ahead, one language at a time, a minute after start (and again every
 // 6 hours for any that failed), so nobody ever sees the questions in English first
+let warming = false;
 async function warmBanks() {
-  if (process.env.MOCK_TRANSLATE || !settings.claudeKey) return;
-  for (const l of settings.languages) if (l !== "en" && LANGS[l] && !(gbank[l] && gbank[l].v === BANK_V)) { gbankFail.delete(l); await getBank(l); }
+  if (warming || process.env.MOCK_TRANSLATE || !settings.claudeKey) return;
+  warming = true;
+  try { for (const l of settings.languages) if (l !== "en" && LANGS[l] && !(gbank[l] && gbank[l].v === BANK_V)) { gbankFail.delete(l); await getBank(l); } } finally { warming = false; }
 }
 setTimeout(warmBanks, +process.env.WARM_MS || 60e3); setInterval(warmBanks, 6 * 3600e3);
 function getBank(lang) {
@@ -811,6 +813,16 @@ async function admin(req, res, p) {
     const dist = [0, 0, 0, 0, 0]; let sum = 0; for (const r of ratings) { dist[r.stars - 1]++; sum += r.stars; }
     const wk = Date.now() - 7 * 864e5, recent = ratings.filter(r => r.at > wk);
     return json(res, 200, { count: ratings.length, avg: ratings.length ? sum / ratings.length : null, week: recent.length, weekAvg: recent.length ? recent.reduce((a, r) => a + r.stars, 0) / recent.length : null, dist, items: ratings.slice(-500).reverse() });
+  }
+  if (p === "/admin/api/gbank") {   // the questions in each language: ready, being translated (how far), failed or not started
+    if (req.method === "POST") { gbankFail.clear(); warmBanks(); }
+    const en = englishBank(), total = en.q.filter(r => r.length).length;
+    const langs = settings.languages.filter(l => l !== "en" && LANGS[l]).map(l => {
+      const ok = gbank[l] && gbank[l].v === BANK_V, pt = gbankPart[l] && gbankPart[l].v === BANK_V ? gbankPart[l] : null;
+      const done = ok ? total : pt ? Object.keys(pt.q).length : 0;
+      return { l, name: LANGS[l], state: ok ? "ready" : gbankBusy.has(l) ? "busy" : gbankFail.has(l) ? "failed" : "waiting", done, total, failedAt: gbankFail.get(l) || null };
+    });
+    return json(res, 200, { total: QUIZ.length, langs, warming });
   }
   if (p === "/admin/api/games") {   // the Games page: hourly for 48 hours, daily for the rest, sources, and every question's numbers
     const from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
