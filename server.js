@@ -403,6 +403,13 @@ async function claudeJSON(lang, obj) {   // one translation call: a JSON in, the
   const raw = (j.content || []).map(c => c.text || "").join("").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
   try { return JSON.parse(raw); } catch (e) { return JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1).replace(/,\s*([\]}])/g, "$1")); }   // a stray comma or a word around the JSON
 }
+// every language's copy is made ahead, one language at a time, a minute after start (and again every
+// 6 hours for any that failed), so nobody ever sees the questions in English first
+async function warmBanks() {
+  if (process.env.MOCK_TRANSLATE || !settings.claudeKey) return;
+  for (const l of settings.languages) if (l !== "en" && LANGS[l] && !(gbank[l] && gbank[l].v === BANK_V)) { gbankFail.delete(l); await getBank(l); }
+}
+setTimeout(warmBanks, +process.env.WARM_MS || 60e3); setInterval(warmBanks, 6 * 3600e3);
 function getBank(lang) {
   const en = englishBank();
   if (lang === "en" || !LANGS[lang]) return Promise.resolve(en);
