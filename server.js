@@ -1120,6 +1120,10 @@ const server = http.createServer(async (req, res) => {
 const BUILD = Date.now().toString(36);
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
+wss.on("error", e => console.error("wss", e.message));
+// last line of defence: log and keep serving instead of dropping every chat on the site
+process.on("uncaughtException", e => console.error("uncaught", e && e.stack ? e.stack.slice(0, 600) : e));
+process.on("unhandledRejection", e => console.error("unhandled", e && e.message ? e.message : e));
 function countryOf(req) {
   const ip = ipOf(req);
   try { const g = geoip.lookup(ip); return g && /^[A-Z]{2}$/.test(g.country) ? g.country.toLowerCase() : ""; } catch { return ""; }
@@ -1186,6 +1190,7 @@ wss.on("connection", (ws, req) => {
   send(c, { t: "hello", online: clients.size, day: last24(), ...clientConfig() });
   bcastOnline();
   ws.on("pong", () => (c.alive = true));
+  ws.on("error", () => { try { ws.terminate(); } catch {} });   // a bad frame (too big, broken) closes that one socket; without this the error crashed the whole server
   ws.on("message", raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const okLang = l => LANGS[l] && settings.languages.includes(l);
