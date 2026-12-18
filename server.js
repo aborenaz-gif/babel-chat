@@ -897,13 +897,14 @@ function statsPayload() {
   const langsNow = {}, ccNow = {}; for (const c of clients) { const k = c.cc || "xx"; ccNow[k] = (ccNow[k] || 0) + 1; if (c.room) langsNow[c.lang] = (langsNow[c.lang] || 0) + 1; }
   const last60 = Array.from({ length: 60 }, (_, i) => { const k = dayKey(Date.now() - (59 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0, has: !!stats.days[k] }; }), last7 = last60.slice(-7);
   const yHours = (stats.days[dayKey(Date.now() - 864e5)] || {}).hours || Array(24).fill(0);
+  const dayHours = last60.slice(-30).map(x => (stats.days[x.day] || {}).hours || Array(24).fill(0));   // the last 30 days, oldest first, for the hour chart's periods
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
     games: { today: d.games || null, yesterday: y.games || null },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
-    total: stats.total, last7, last60, yHours, month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
+    total: stats.total, last7, last60, yHours, dayHours, month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
     uptime: Math.round(process.uptime()),
   };
