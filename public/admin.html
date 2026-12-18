@@ -79,6 +79,7 @@ button.kind{font:inherit;font-size:13px;color:inherit;cursor:pointer}
 .qbk{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0}.qbk>div{background:rgba(242,193,78,.12);border-radius:12px;padding:10px;text-align:center}.qbk b{display:block;font-size:20px}.qbk span{font-size:11.5px;color:var(--mut,#8a7a68)}@media(max-width:600px){.qbk{grid-template-columns:repeat(2,1fr)}}
 .qbl{font-size:13px;margin:8px 0}.qbd{display:grid;gap:4px;margin:6px 0 10px}.qbd>div{display:grid;grid-template-columns:50px 90px 1fr;gap:8px;font-size:12.5px;align-items:center}.qbd i{font-style:normal;color:var(--mut,#8a7a68)}
 .qfr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:9px 0;border-bottom:1px solid var(--line,#eadcc2);font-size:13px}.qfr.off{opacity:.7}.qft small{display:block;color:var(--mut,#8a7a68);margin-top:3px}.qfn{font-weight:800;color:#e03131;font-size:12px;white-space:nowrap}.qfb{grid-column:1/-1;display:flex;gap:6px}.qfb .btn{font-size:12px;padding:5px 10px}
+.cols.dense>div>span{overflow:visible;white-space:nowrap}.cols.dense>div b{display:none}
 #hrSeg,#wkSeg{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}#hrSeg::-webkit-scrollbar,#wkSeg::-webkit-scrollbar{display:none}#hrSeg button,#wkSeg button{flex:none;white-space:nowrap}
 .gbl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;margin:6px 0 10px}.gbr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px;padding:6px 0;border-bottom:1px solid var(--line,#eadcc2);font-size:13px}.gbr b{font-weight:700}.gbr .st{font-size:12px;font-weight:700}.gbr .gbb{grid-column:1;height:5px;border-radius:9px;background:rgba(0,0,0,.07);overflow:hidden}.gbr .gbb em{display:block;height:100%;background:#f2c14e;border-radius:9px;transition:width .4s}.gbr .pc{font-size:11px;color:var(--mut,#8a7a68)}.gbr.ok .st{color:#2f9e44}.gbr.ok .gbb em{background:#40c057}.gbr.bad .st{color:#e03131}.gbr.busy .st{color:#c99a2e}.gbr.wait .st{color:var(--mut,#8a7a68)}
 .gmw{padding:8px 0;border-bottom:1px solid var(--line,#eadcc2)}.gmw:last-child{border:0}.gmq{font-size:13px;font-weight:700;margin-bottom:5px}
@@ -581,11 +582,16 @@ async function loadGames(){loadGbank().catch(()=>{});loadQbank().catch(()=>{});G
 document.querySelectorAll("#gmSeg [data-r]").forEach(b=>b.onclick=()=>{gmRange=b.dataset.r;document.querySelectorAll("#gmSeg [data-r]").forEach(x=>x.setAttribute("aria-selected",x===b));drawGames()});
 addEventListener("resize",()=>{if(!$("#v-games").hidden)drawGames()});
 
+const fmtDay=k=>{try{return new Intl.DateTimeFormat(EN_UI()?"en-GB":"ar-SA-u-nu-latn-ca-gregory",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(k+"T00:00:00Z"))}catch(e){return String(k).slice(5)}};
 // the two message charts, each with its own small period switch
 let ST=null,hrPick=0,wkPick=7;
 function drawMsgCharts(){if(!ST)return;const {d,s,hr}=ST,DH=s.dayHours||[];   // 0 today, 1 yesterday, 2 the day before; 7 and 30 add up each hour over those days
-  let H;if(hrPick===0)H=d.hours;else if(hrPick<=2)H=DH[DH.length-1-hrPick]||(hrPick===1&&s.yHours)||Array(24).fill(0);else{H=Array(24).fill(0);DH.slice(-hrPick).forEach(r=>r.forEach((v,i)=>H[i]+=v||0))}
-  cols($("#hours"),H,H.map((_,i)=>i%3?"":String(i)),hrPick===0?hr:-1);
+  if(hrPick>2){   // every hour of the last 7 or 30 days, one after another, nothing added together
+    const days=(s.last60||[]).slice(-hrPick),rows=DH.slice(-hrPick),V=[],Lb=[],T=[],every=hrPick>7?5:1;
+    rows.forEach((r,di)=>{const k=days[di]?days[di].day:"",fd=fmtDay(k);for(let hh=0;hh<24;hh++){if(di===rows.length-1&&hh>hr)break;V.push((r&&r[hh])||0);Lb.push(hh===0&&(rows.length-1-di)%every===0?fd:"");T.push(fd+" "+String(hh).padStart(2,"0")+":00")}});
+    cols($("#hours"),V,Lb,V.length-1,true);[...$("#hours").children].forEach((c,i)=>c.title=T[i]+" · "+num(V[i])+" "+L("رسالة"));
+  }else{const H=hrPick===0?d.hours:(DH[DH.length-1-hrPick]||(hrPick===1&&s.yHours)||Array(24).fill(0));
+    cols($("#hours"),H,H.map((_,i)=>i%3?"":String(i)),hrPick===0?hr:-1)}
   const D=(s.last60||s.last7).slice(-wkPick),fmt=k=>{try{return new Intl.DateTimeFormat(EN_UI()?"en-GB":"ar-SA-u-nu-latn-ca-gregory",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(k+"T00:00:00Z"))}catch(e){return k.slice(5)}};
   cols($("#week"),D.map(x=>x.msgs),D.map(x=>wkPick===7?x.day.slice(5):fmt(x.day)),D.length-1);
   [...$("#week").children].forEach((c,i)=>c.title=fmt(D[i].day)+" · "+num(D[i].msgs)+" "+L("رسالة"))}
@@ -637,8 +643,8 @@ function card(g,ic,title,info,val,unit,bd){
   const ti=h("div","t",title);ti.title=info;c.append(ti);const v=h("div","v",val);if(unit)v.append(h("small",null,unit));c.append(v);
   if(bd){c.append(h("span","bd "+bd.c,bd.t))}return c}
 const short=v=>v>=1e6?(Math.round(v/1e5)/10)+"M":v>=1e4?Math.round(v/1e3)+"K":v>=1e3?(Math.round(v/100)/10)+"K":String(v);
-function cols(el,vals,labels,hi){el.textContent="";const m=Math.max(1,...vals);const per=(el.clientWidth||Math.min(600,innerWidth-70))/vals.length,wide=per>=19;const mi=vals.indexOf(Math.max(...vals));
-  const lw=Math.max(0,...labels.map(l=>String(l||"").length))*6+6,step=Math.max(1,Math.ceil(lw/per));   // on a narrow screen, every other label (or fewer) so they never run together
+function cols(el,vals,labels,hi,keep){el.textContent="";el.style.gap=vals.length>90?"0px":vals.length>40?"2px":"";el.classList.toggle("dense",vals.length>90);const m=Math.max(1,...vals);const per=(el.clientWidth||Math.min(600,innerWidth-70))/vals.length,wide=per>=19;const mi=vals.indexOf(Math.max(...vals));
+  const lw=Math.max(0,...labels.map(l=>String(l||"").length))*6+6,step=keep?1:Math.max(1,Math.ceil(lw/per));   // on a narrow screen, every other label (or fewer) so they never run together
   vals.forEach((v,i)=>{const d=h("div");d.title=(labels[i]||i)+" · "+num(v);
     d.append(h("b",null,v&&(wide||i===mi||(i===hi&&Math.abs(hi-mi)*per>=52))?short(v):""));   // the current bar's number only when it has room beside the top one; tap shows it anyway
     const bx=h("div","bx"),b=h("i",i===hi?"now":"");b.style.height=(v/m*100)+"%";bx.append(b);
