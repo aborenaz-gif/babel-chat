@@ -635,7 +635,7 @@ function pickRoom(c, avoid, now, relaxed) {
   const met = recent(c, now), diverse = settings.diverseRooms !== false, cap = settings.maxSameCountry || 1;
   let best = null, bs = null;
   for (const [id, room] of rooms) {
-    if (id === avoid || room.size >= settings.roomSize || room.has(c) || (room.mode || "chat") !== (c.mode || "chat")) continue;   // chat rooms and game rooms never mix
+    if (id === avoid || room.size >= settings.roomSize || room.has(c) || (room.mode || "chat") !== (c.mode || "chat") || !!room.shadow !== !!c.shadow) continue;   // spammers only ever meet spammers   // chat rooms and game rooms never mix
     if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
     if ([...room].some(o => blockedPair(c, o))) continue;
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
@@ -650,7 +650,7 @@ function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; 
 function placeInto(c, best, moved) {
   const now = Date.now();
   const id = best || crypto.randomBytes(6).toString("hex");
-  if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; rooms.set(id, r); }
+  if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; if (c.shadow) r.shadow = true; rooms.set(id, r); }
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
   send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
@@ -791,11 +791,13 @@ async function onMessage(c, text, re = null) {
   c.stamps = c.stamps.filter(s => now - s < 10000);
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
   c.stamps.push(now);
-  botCheck(c, text, room);
+  if (botCheck(c, text, room)) return;
+  if (c.shadow) { const mm = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), text, at: now }; for (const o of room) send(o, mm); return; }   // shadow rooms: delivered as typed, no checks, no translation, nothing paid
   if (settings.moderation !== false) {
     c.digits = (c.digits || []).filter(x => now - x.at < 120000);
     const hit = detectContact(text, c.digits.map(x => x.d).join(""));
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
+    if (hit && hit.kind === "link" && RIVAL.test(hit.match) && !c.founder) { shadowBan(c, "rival", text); return; }   // advertising another chat site: silent ban, nothing tells it so
     if (hit) {
       const st = strikesOf(c.ip) + 1;
       flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind: hit.kind, match: String(hit.match).slice(0, 80), text, strikes: st, others: room.size - 1, kicked: (settings.kickAfter ?? 3) > 0 && st >= (settings.kickAfter ?? 3) });
@@ -1160,6 +1162,21 @@ function joinAllowed(c) {
   if (a.length >= (settings.joinsPerMin ?? 20)) { ipJoins.set(c.ip, a); return false; }
   a.push(now); ipJoins.set(c.ip, a); return true;
 }
+// silent ban ("shadow"): a spammer is moved, without being told, into rooms that only hold other spammers. It keeps
+// chatting and thinks people read it; real users never see it again. 24 hours, by IP and by device id; kept across restarts.
+const shadows = new Map(Object.entries(readJSON("shadows.json", {})));
+const RIVAL = /strangers|omegle|ometv|chatroulette|emeraldchat/i;
+function shadowed(c) { const n = Date.now(); for (const k of [c.ip, c.vid && "v:" + c.vid]) { if (!k) continue; const u = shadows.get(k); if (u && u > n) return true; } return false; }
+function shadowBan(c, why, text) {
+  const until = Date.now() + 864e5; shadows.set(c.ip, until); if (c.vid) shadows.set("v:" + c.vid, until);
+  for (const [k, u] of shadows) if (u < Date.now()) shadows.delete(k);
+  writeJSON("shadows.json", Object.fromEntries(shadows));
+  if (c.shadow) return; c.shadow = true;
+  const d = today(); d.shadows = (d.shadows || 0) + 1; d.flags ||= {}; d.flags["shadow_" + why] = (d.flags["shadow_" + why] || 0) + 1;
+  flags.push({ at: Date.now(), id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind: "shadow_" + why, match: "", text: String(text || "").slice(0, 200), strikes: 0, others: 0, bot: true, kicked: false }); flagsDirty = true;
+  const was = c.room; if (was && rooms.get(was)) { leave(c); join(c, was); }
+}
+setInterval(() => { const n = Date.now(); let ch = false; for (const [k, u] of shadows) if (u < n) { shadows.delete(k); ch = true; } if (ch) writeJSON("shadows.json", Object.fromEntries(shadows)); }, 600000);
 // bot signals: a message with no typing before it, or the same text sent into several chats
 const seenText = new Map();  // ip|text -> {rooms:Set, at}
 setInterval(() => { const t = Date.now() - 600000; for (const [k, v] of seenText) if (v.at < t) seenText.delete(k); }, 60000);
@@ -1170,7 +1187,7 @@ function botCheck(c, text, room) {
     flags.push({ at: now, id: c.id, room: c.room, cc: c.cc || null, ipcc: c.ipcc || null, lang: c.lang, kind, match, text, strikes: strikesOf(c.ip), others: room.size - 1, bot: true, kicked: false });
     flagsDirty = true; const d = today(); d.flags ||= {}; d.flags[kind] = (d.flags[kind] || 0) + 1;
   };
-  if ((!c.lastTyping || now - c.lastTyping > 60000) && !(c.resumedAt && now - c.resumedAt < 60000)) flag("bot_notype", "");
+  if ((!c.lastTyping || now - c.lastTyping > 60000) && !(c.resumedAt && now - c.resumedAt < 60000)) { flag("bot_notype", ""); if (c.ipcc && c.ipcc !== c.cc && !c.founder) { shadowBan(c, "fake", text); return true; } }   // writes without typing and claims a country its IP is not in
   const norm = text.toLowerCase().replace(/\s+/g, " ").trim();
   if (norm.length >= 12) {
     const k = c.ip + "|" + norm, e = seenText.get(k) || { rooms: new Set(), at: now };
@@ -1205,10 +1222,11 @@ wss.on("connection", (ws, req) => {
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join" && m.gseen && m.gseen.v === "ids" && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-5000).filter(i => typeof i === "string" && BYID.has(i)));   // the questions this player has already had
+    if (m.t === "join" && !c.shadow && shadowed(c)) c.shadow = true;
     if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
       if (okLang(m.lang)) c.lang = m.lang; const mu = mutedUntil(c);
       if (mu && c.room && rooms.get(c.room)) { send(c, { t: "muted", until: mu }); }   // no skipping away while stopped from writing
-      else if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); }
+      else if (!(m.resume && settings.open && !c.shadow && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); }
       if (mu) send(c, { t: "muted", until: mu }); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
