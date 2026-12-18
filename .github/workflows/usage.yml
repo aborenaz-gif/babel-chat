@@ -14,6 +14,6 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
             cd /opt/babel/data && node -e '
-            const f=require("./flags.json"),since=Date.now()-45*60e3,r=f.filter(x=>x.at>since&&!x.bot);
+            const f=require("./flags.json"),since=Date.now()-45*60e3,r=f.filter(x=>x.at>since&&!x.bot&&/[\u0600-\u06FF]/.test(x.text));
             console.log("out: flags 45m",r.length);
-            for(const x of r.slice(-15))console.log("out: "+JSON.stringify({t:new Date(x.at+3*3600e3).toISOString().slice(11,19),kind:x.kind,match:String(x.match).slice(0,40),ai:!!x.ai,bot:!!x.bot,text:String(x.text).slice(0,160)}));'
+            for(const x of r.slice(-40))console.log("out: "+JSON.stringify({t:new Date(x.at+3*3600e3).toISOString().slice(11,19),kind:x.kind,match:String(x.match).slice(0,40),ai:!!x.ai,bot:!!x.bot,text:String(x.text).slice(0,160)}));'
