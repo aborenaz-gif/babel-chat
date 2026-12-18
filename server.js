@@ -897,14 +897,15 @@ function statsPayload() {
   const langsNow = {}, ccNow = {}; for (const c of clients) { const k = c.cc || "xx"; ccNow[k] = (ccNow[k] || 0) + 1; if (c.room) langsNow[c.lang] = (langsNow[c.lang] || 0) + 1; }
   const last60 = Array.from({ length: 60 }, (_, i) => { const k = dayKey(Date.now() - (59 - i) * 864e5); const v = stats.days[k] || {}; return { day: k, msgs: v.msgs || 0, joins: v.joins || 0, has: !!stats.days[k] }; }), last7 = last60.slice(-7);
   const yHours = (stats.days[dayKey(Date.now() - 864e5)] || {}).hours || Array(24).fill(0);
-  const dayHours = last60.slice(-30).map(x => (stats.days[x.day] || {}).hours || Array(24).fill(0));   // the last 30 days, oldest first, for the hour chart's periods
+  const dayHours = last60.slice(-30).map(x => (stats.days[x.day] || {}).hours || Array(24).fill(0));
+  const msgHours = {}; for (const x of last60) { const h = stats.days[x.day] && stats.days[x.day].hours; if (h) h.forEach((v, i) => { msgHours[x.day + "T" + String(i).padStart(2, "0")] = v || 0; }); }   // every hour of the last 60 days, for the charts' hourly view
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow },
     games: { today: d.games || null, yesterday: y.games || null },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
-    total: stats.total, last7, last60, yHours, dayHours, month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
+    total: stats.total, last7, last60, yHours, dayHours, msgHours, hour: peakKey(), month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
     uptime: Math.round(process.uptime()),
   };
@@ -962,14 +963,14 @@ async function admin(req, res, p) {
     return json(res, 200, { total: ALL.length, written: QUIZ.length, generated: genq.items.length, off: Object.keys(qoff.off).length, byKind, days, plan: GEN_DAY, on: settings.genDaily !== false, flagged });
   }
   if (p === "/admin/api/games") {   // the Games page: hourly for 48 hours, daily for the rest, sources, and every question's numbers
-    const from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
+    const from = peakKey(Date.now() - 60 * 864e5), hours = {}, days = {};
     for (const [k, v] of Object.entries(gHours)) { if (k >= from) hours[k] = v; const d = (days[k.slice(0, 10)] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); for (const f in d) d[f] += v[f] || 0; }
     const dk = dayKey(), yk = dayKey(Date.now() - 864e5);
     const quiz = ALL.filter(x => gQ.quiz[x.id]).map(x => ({ i: x.id, k: x.k, clue: x.clue, cc: x.k === "emoji" || x.k === "flag" ? x.cc[0] : x.of, q: x.q, ans: x.k === "tf" ? (x.a ? "True" : "False") : x.o ? x.o[0] : x.cc[0], n: gQ.quiz[x.id] || [0, 0, 0] }));
     return json(res, 200, { hour: peakKey(), hours, days, src: { today: (stats.days[dk] && stats.days[dk].games && stats.days[dk].games.src) || {}, yesterday: (stats.days[yk] && stats.days[yk].games && stats.days[yk].games.src) || {} }, now: [...rooms.values()].filter(r => r.mode === "game").reduce((n, r) => n + r.size, 0), quiz });
   }
-  if (p === "/admin/api/aicost") {   // hourly for the last 48 hours, daily for the rest, each with its cost
-    const hk = peakKey(), from = peakKey(Date.now() - 47 * 3600e3), hours = {}, days = {};
+  if (p === "/admin/api/aicost") {   // hourly for the last 60 days, daily for the rest, each with its cost
+    const hk = peakKey(), from = peakKey(Date.now() - 60 * 864e5), hours = {}, days = {};
     for (const [k, v] of Object.entries(aiHours)) { if (k >= from) hours[k] = { ...v, cost: aiCost(v) }; const d = (days[k.slice(0, 10)] ||= { calls: 0, in: 0, cr: 0, cw: 0, out: 0 }); for (const f in d) d[f] += v[f] || 0; }
     for (const d of Object.values(days)) d.cost = aiCost(d);
     return json(res, 200, { hour: hk, hours, days, price: PRICE, budget: settings.dailyBudget || 0 });
