@@ -13,6 +13,10 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            sleep 100
-            pm2 logs babel --nostream --lines 20000 2>/dev/null | grep "combo_usage" | tail -2
-            cd /opt/babel && node -e 'const s=JSON.parse(require("fs").readFileSync("data/stats.json","utf8"));for(const k of Object.keys(s.days).sort().slice(-4)){const d=s.days[k];console.log(k,"msgs",d.messages||d.msgs,"tr",d.translated||d.translations,"joins",d.joins||d.visits)}'
+            pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const p of JSON.parse(s))console.log(p.name,"restarts",p.pm2_env.restart_time,"unstable",p.pm2_env.unstable_restarts,"up_min",Math.round((Date.now()-p.pm2_env.pm_uptime)/60000),"mem_mb",Math.round(p.monit.memory/1e6),"cpu",p.monit.cpu)})'
+            uptime; free -m | head -2
+            pm2 logs babel --nostream --lines 4000 --err 2>/dev/null | grep -v weather | tail -15
+            pm2 logs babel --nostream --lines 20000 --out 2>/dev/null | grep -ci "listening\|started" 
+            sudo tail -n 2000 /var/log/nginx/error.log 2>/dev/null | grep -v "client intended" | tail -8
+            sudo grep -c "upstream prematurely\|timed out" /var/log/nginx/error.log 2>/dev/null
+            dmesg 2>/dev/null | grep -i "killed process\|out of memory" | tail -3
