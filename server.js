@@ -289,7 +289,7 @@ function resume(c, r) {
   c.resumedAt = Date.now();   // typing done before a reconnect (a deploy, a network blip) was seen by the old connection
   if (ghost) { c.lastTyping = ghost.lastTyping; c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
   room.mode ||= c.mode || "chat";
-  send(c, { t: "joined", you: c.id, room: r.room, resumed: true, members: members(room), size: settings.roomSize, mode: room.mode });
+  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: r.room, resumed: true, members: members(room), size: settings.roomSize, mode: room.mode });
   if (ghost && ghost.buf) for (const o of ghost.buf) if (!String(o.t).startsWith("g")) send(c, o);           // what they missed while away (the game state is sent fresh below)
   if (room.mode === "game") { c.gameAt = (ghost && ghost.gameAt) || Date.now(); gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
@@ -653,7 +653,7 @@ function placeInto(c, best, moved) {
   if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; if (c.shadow) r.shadow = true; rooms.set(id, r); }
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
-  send(c, { t: "joined", you: c.id, room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
+  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
   if (room.mode === "game") { if (!c.gameAt) c.gameAt = now; gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
   if (!moved) ticker(c);
@@ -772,6 +772,26 @@ async function claudeCombo(text, from, targets, context, check, kind = "combo") 
   return { block, tr };
 }
 // 👍 / 👎 on a message: one vote per person per message, not on your own; the room sees the totals
+// reactions under a message: one per person; the two used most across the site this week show by default
+const REACTS = ["👍", "👎", "🙏", "👏", "🫡", "❤️", "😂"];
+function reactTop() {
+  const n = {}; for (let i = 0; i < 7; i++) { const d = stats.days[dayKey(Date.now() - i * 864e5)]; if (!d) continue;
+    for (const [e, k] of Object.entries(d.reacts || {})) n[e] = (n[e] || 0) + k;
+    if (!d.reacts) { n["👍"] = (n["👍"] || 0) + (d.likes || 0); n["👎"] = (n["👎"] || 0) + (d.dislikes || 0); } }
+  const top = REACTS.filter(e => n[e]).sort((a, b) => n[b] - n[a]); for (const e of ["👍", "👎"]) if (!top.includes(e)) top.push(e);
+  return top.slice(0, 2);
+}
+function onReact(c, id, e) {
+  const room = c.room && rooms.get(c.room); if (!room || !room.authors) return;
+  const author = room.authors.get(id); if (!author || author === c.id) return;
+  const now = Date.now(); c.voteAt = (c.voteAt || []).filter(t => now - t < 10000); if (c.voteAt.length >= 20) return; c.voteAt.push(now);
+  const vs = (room.reacts ||= new Map()); let box = vs.get(id); if (!box) { box = new Map(); vs.set(id, box); if (vs.size > 400) vs.delete(vs.keys().next().value); }
+  if ((box.get(c.id) || "") === e) return;
+  if (e) box.set(c.id, e); else box.delete(c.id);
+  if (e) { const d = today(); d.reacts ||= {}; d.reacts[e] = (d.reacts[e] || 0) + 1; if (e === "👍") d.likes = (d.likes || 0) + 1; if (e === "👎") d.dislikes = (d.dislikes || 0) + 1; }
+  const r = {}; for (const x of box.values()) r[x] = (r[x] || 0) + 1;
+  for (const o of room) send(o, { t: "reacts", id, r, ...(o === c ? { mine: e } : {}) });
+}
 function onVote(c, id, v) {
   const room = c.room && rooms.get(c.room); if (!room || !room.authors) return;
   const author = room.authors.get(id); if (!author || author === c.id) return;
@@ -1236,7 +1256,8 @@ wss.on("connection", (ws, req) => {
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "gvote" && Number.isInteger(m.n) && Number.isInteger(m.i)) gameVote(c, m.n, m.i);
     else if (m.t === "gflag" && typeof m.item === "string") flagQuestion(c, m.item);
-    else if (m.t === "vote" && typeof m.id === "string" && [1, -1, 0].includes(m.v)) onVote(c, m.id, m.v);
+    else if (m.t === "vote" && typeof m.id === "string" && [1, -1, 0].includes(m.v)) onReact(c, m.id, m.v === 1 ? "👍" : m.v === -1 ? "👎" : "");   // pages from before reactions
+    else if (m.t === "react" && typeof m.id === "string" && (m.e === "" || REACTS.includes(m.e))) onReact(c, m.id, m.e);
     else if (m.t === "rate" && !c.rated && Number.isInteger(m.stars) && m.stars >= 1 && m.stars <= 5) {   // once per connection
       c.rated = true;
       ratings.push({ at: Date.now(), stars: m.stars, text: typeof m.text === "string" ? m.text.trim().slice(0, 300) : "", lang: c.lang, cc: c.cc || null, vid: c.vid || null });
