@@ -13,5 +13,8 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const p of JSON.parse(s))console.log(p.name,"restarts",p.pm2_env.restart_time,"up_min",Math.round((Date.now()-p.pm2_env.pm_uptime)/60000))})'
-            pm2 logs babel --nostream --lines 3000 --err 2>/dev/null | grep -i "uncaught\|unhandled\|wss " | tail -5
+            pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const p of JSON.parse(s))console.log(p.name,"restarts",p.pm2_env.restart_time,"up_min",Math.round((Date.now()-p.pm2_env.pm_uptime)/60000),"mem",Math.round(p.monit.memory/1e6))})'
+            grep -n "ws.on(\"error\"\|uncaughtException" /opt/babel/server.js | head -3
+            pm2 logs babel --nostream --lines 400 --err 2>/dev/null | grep -v "weather\|mod_unquoted\|claude_empty" | tail -40
+            ls -la ~/.pm2/logs/ | head
+            tail -c 3000 ~/.pm2/pm2.log
