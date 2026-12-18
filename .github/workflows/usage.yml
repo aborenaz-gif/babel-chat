@@ -14,9 +14,6 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
             cd /opt/babel/data && node -e '
-            const f=require("./flags.json"),since=Date.now()-3*3600e3,r=f.filter(x=>x.at>since);
-            console.log("flags 3h",r.length);const by={};for(const x of r){const k=(x.cc||"?")+" "+x.kind+" "+String(x.match).slice(0,30);by[k]=(by[k]||0)+1}
-            console.log(JSON.stringify(Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,12)));
-            const eg=r.filter(x=>/strangers/i.test(x.text));console.log("rival ads 3h",eg.length,"ids",new Set(eg.map(x=>x.id)).size,"countries",JSON.stringify([...new Set(eg.map(x=>x.cc))]));
-            console.log(JSON.stringify(eg.slice(-5).map(x=>({t:new Date(x.at).toISOString().slice(11,19),cc:x.cc,ipcc:x.ipcc,text:x.text.slice(0,70),bot:x.bot}))));'
-            pm2 logs babel --nostream --lines 6000 --out 2>/dev/null | grep -i "bot_" | tail -8
+            const f=require("./flags.json"),since=Date.now()-3*3600e3,r=f.filter(x=>x.at>since&&(x.cc==="EG"||x.ipcc==="EG"));
+            console.log("out: EG flags 3h",r.length);
+            for(const x of r.slice(-15))console.log("out: "+JSON.stringify({t:new Date(x.at+3*3600e3).toISOString().slice(11,19),kind:x.kind,match:String(x.match).slice(0,40),ai:!!x.ai,bot:!!x.bot,text:String(x.text).slice(0,160)}));'
