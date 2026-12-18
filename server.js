@@ -588,17 +588,18 @@ function join(c, avoid) {
    3. best: fewest people from my country, then most countries in the room, then the fullest.
    No room fits: a new one. */
 /* strikes and bans, by IP so a reload doesn't reset them (forgotten after 30 minutes quiet) */
-const strikeMap = new Map(), bans = new Map();
+const strikeMap = new Map(), bans = new Map(), mutes = new Map();
+function mutedUntil(c) { const u = mutes.get(c.ip); if (u && u > Date.now()) return u; if (u) mutes.delete(c.ip); return 0; }
 function strikesOf(ip) { const s = strikeMap.get(ip); return s && Date.now() - s.at < 30 * 60000 ? s.n : 0; }
 function strike(c) {
   c.strikes = strikesOf(c.ip) + 1; strikeMap.set(c.ip, { n: c.strikes, at: Date.now() });
   const lim = settings.kickAfter ?? 3;
   if (c.founder) return false;
-  if (lim > 0 && c.strikes >= lim) {
-    const until = Date.now() + (settings.kickMinutes || 10) * 60000;
-    bans.set(c.ip, until); strikeMap.delete(c.ip); c.strikes = 0;
+  if (lim > 0 && c.strikes >= lim) {   // too many blocked messages: a minute without writing, staying in the same chat and still reading it
+    const until = Date.now() + (settings.muteSeconds || 60) * 1000;
+    mutes.set(c.ip, until); strikeMap.delete(c.ip); c.strikes = 0;
     const d = today(); d.kicks = (d.kicks || 0) + 1;
-    leave(c); send(c, { t: "banned", until, kicked: true });
+    send(c, { t: "muted", until });
     return true;
   }
   return false;
@@ -786,6 +787,7 @@ async function onMessage(c, text, re = null) {
   const room = rooms.get(c.room);
   if (!room) return;
   const now = Date.now();
+  { const mu = mutedUntil(c); if (mu) return send(c, { t: "muted", until: mu }); }
   c.stamps = c.stamps.filter(s => now - s < 10000);
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
   c.stamps.push(now);
@@ -1204,7 +1206,10 @@ wss.on("connection", (ws, req) => {
     if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
     if (m.t === "join" && m.gseen && m.gseen.v === "ids" && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-5000).filter(i => typeof i === "string" && BYID.has(i)));   // the questions this player has already had
     if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
-      if (okLang(m.lang)) c.lang = m.lang; if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); } }
+      if (okLang(m.lang)) c.lang = m.lang; const mu = mutedUntil(c);
+      if (mu && c.room && rooms.get(c.room)) { send(c, { t: "muted", until: mu }); }   // no skipping away while stopped from writing
+      else if (!(m.resume && settings.open && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); }
+      if (mu) send(c, { t: "muted", until: mu }); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
