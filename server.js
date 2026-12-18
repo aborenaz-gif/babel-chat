@@ -626,9 +626,9 @@ function reportOrBlock(c, m) {
       targetIp: t.ip || null, targetFounder: !!t.founder, log, status: null });
     storesDirty = true; const d = today(); d.reports = (d.reports || 0) + 1;
   }
-  send(c, { t: m.t === "report" ? "reported" : "blocked_user" });
-  join(c, c.room);   // leave this chat for a new one without the blocked person
+  send(c, { t: m.t === "report" ? "reported" : "blocked_user", target: t.id });   // stays in this chat; the two no longer see each other's messages
 }
+const cut = (a, b) => !!(a.blocks && a.blocks.has(b.id)) || !!(b.blocks && b.blocks.has(a.id));
 const RELAX_MS = 30000;
 function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > RELAX_MS; }
 function pickRoom(c, avoid, now, relaxed) {
@@ -860,7 +860,7 @@ async function onMessage(c, text, re = null) {
   bump("msgs"); today().hours[hourOf()]++;
   const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
   (room.authors ||= new Map()).set(m.id, c.id); if (room.authors.size > 400) room.authors.delete(room.authors.keys().next().value);
-  for (const o of room) send(o, m);
+  for (const o of room) if (!cut(o, c)) send(o, m);
   await Promise.all(targets.map(async lang => {
     let out = ready[lang] ?? null, err = false;
     if (out == null) {   // not in the combined answer: the usual one-language call
@@ -1250,7 +1250,7 @@ wss.on("connection", (ws, req) => {
       if (mu) send(c, { t: "muted", until: mu }); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
-    else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c) send(o, { t: "typing", id: c.id }); }
+    else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
