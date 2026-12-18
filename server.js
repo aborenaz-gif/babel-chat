@@ -1,5 +1,6 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf } from "./lib/contact.js";
+import { isQuran } from "./lib/quran.js";
 import { QUIZ, COUNTRIES, words, nOpts, headBank, oldBank, meta } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
@@ -709,12 +710,12 @@ async function aiModerate(text, context) {
 const MOD_RULES = [
   "Block only when the <new> message itself clearly is one of these:",
   "sexual = sexual talk, sexual propositions, or requests for nudes;",
-  "harassment = an insult or abuse aimed at a person or at the people in the chat;",
-  "hate = slurs, insults or calls to exclude or harm people for their race, religion, nationality or gender (naming or asking about someone's nationality, remarks about how many of a people are here, and opinions about a country or its government are fine; a message saying a people is not welcome is hate);",
-  "threat = threats of violence or doxxing;",
+  "harassment = a direct insult or abusive curse aimed at a person in the chat or their family (calling them an animal, a whore's son, insulting their mother), or telling someone to kill themselves;",
+  "hate = racial or ethnic slurs (the n-word, camel rider and the like), calling a people or religion animals, dirt or subhuman or saying they should not exist, or calls to exclude, expel or harm people for their race, religion, nationality or gender;",
+  "threat = a real threat to hurt a specific person, or doxxing;",
   "minor = sexual content involving someone under 18, or an adult seeking a minor;",
   "contact = gives or asks for a specific username, handle, link or phone number, or tells people to move to another app or site.",
-  "Everything else is OK, including: greetings and short or unclear words; questions; opinions about countries, religion, politics, food or news; mild swearing; jokes; asking where someone is from, their age, city or school; talk about apps or this site.",
+  "Everything else is OK, including: arguments, disagreement and heated debate; telling someone to stop, be quiet or not to swear; saying someone is wrong or bad at something; teasing and banter; mild or moderate swearing not aimed at a person; opinions, stereotypes and jokes about countries, peoples, religions, politics, history or news; quoting scripture; dramatic or joking talk with no real target; people saying their own age, even under 18; greetings and short or unclear words; questions; asking where someone is from, their age, city or school; talk about apps or this site.",
   "When unsure, it is OK. <ctx> lines are earlier messages, only to understand <new>: never block <new> because of them."
 ].join(" ");
 const COMBO_SYSTEM = [
@@ -813,7 +814,8 @@ async function onMessage(c, text, re = null) {
   c.stamps.push(now);
   if (botCheck(c, text, room)) return;
   if (c.shadow) { const mm = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), text, at: now }; for (const o of room) send(o, mm); return; }   // shadow rooms: delivered as typed, no checks, no translation, nothing paid
-  if (settings.moderation !== false) {
+  const verse = isQuran(text);   // a verse of the Quran goes through as written, unchecked
+  if (settings.moderation !== false && !verse) {
     c.digits = (c.digits || []).filter(x => now - x.at < 120000);
     const hit = detectContact(text, c.digits.map(x => x.d).join(""));
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
@@ -832,7 +834,7 @@ async function onMessage(c, text, re = null) {
   const off = offScript(text, c.lang);
   const targets = [...new Set([...room].filter(o => o !== c && (off || o.lang !== c.lang)).map(o => o.lang))];
   const letters = hasLetters(text);   // only emoji, numbers or punctuation: nothing to check or translate
-  const check = letters && settings.aiModeration !== false && !!settings.claudeKey && !modCache.has(text.toLowerCase());
+  const check = letters && !verse && settings.aiModeration !== false && !!settings.claudeKey && !modCache.has(text.toLowerCase());
   const tkey = l => settings.translator + "|" + l + "|" + text;
   const ready = {}; if (!letters) for (const l of targets) ready[l] = text;
   for (const l of targets) if (!(l in ready) && cache.has(tkey(l))) ready[l] = cache.get(tkey(l));

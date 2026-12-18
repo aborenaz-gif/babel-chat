@@ -32,3 +32,5 @@ Secrets المطلوبة في Settings → Secrets and variables → Actions:
 
 ## لوحة التحكم
 `/admin` - الإحصائيات، الإعدادات، ومحرك الترجمة. كلمة المرور الأولى تنولّد تلقائياً في `/opt/babel/.env` (`ADMIN_PASSWORD`)، وتقدر تغيّرها من اللوحة.
+
+Quran text in lib/quran.txt: Tanzil Quran Text (tanzil.net), reduced to a letter skeleton for matching only. Tanzil licence: verbatim copying allowed with attribution; the text is not shown to anyone.
