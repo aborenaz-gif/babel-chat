@@ -943,7 +943,9 @@ function statsPayload() {
   const dayHours = last60.slice(-30).map(x => (stats.days[x.day] || {}).hours || Array(24).fill(0));
   const msgHours = {}; for (const x of last60) { const h = stats.days[x.day] && stats.days[x.day].hours; if (h) h.forEach((v, i) => { msgHours[x.day + "T" + String(i).padStart(2, "0")] = v || 0; }); }   // every hour of the last 60 days, for the charts' hourly view
   return {
-    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow, ...(() => { let cr = 0, gr = 0, cp = 0, gp = 0; for (const r of rooms.values()) { if (!r.size) continue; if (r.mode === "game") { gr++; gp += r.size; } else { cr++; cp += r.size; } } return { chatRooms: cr, chatPeople: cp, gameRooms: gr, gamePeople: gp }; })() },
+    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow, ...(() => { const cr = new Set(), gr = new Set(); let cp = 0, gp = 0, out = 0;   // only people connected now, so chat + games + outside = everyone online
+      for (const c of clients) { const r = c.room && rooms.get(c.room); if (!r) { out++; continue; } if (r.mode === "game") { gp++; gr.add(c.room); } else { cp++; cr.add(c.room); } }
+      return { chatRooms: cr.size, chatPeople: cp, gameRooms: gr.size, gamePeople: gp, outside: out }; })() },
     games: { today: d.games || null, yesterday: y.games || null },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
