@@ -647,7 +647,7 @@ function on(d){
   else if(d.t==="gres"){if(G&&G.n===d.n){const old=G.scores||{};G.res=d;G.scores=d.scores||G.scores;G.next=Date.now()+(d.next||0);gBump=Object.keys(G.scores).filter(k=>(G.scores[k]||0)>(old[k]||0));drawStage();render();setTimeout(()=>{gBump=[]},800)}return}
   else if(d.t==="gwin"){if(G){G.win=d;G.scores=d.scores;drawStage();render();if(d.winners.length)confetti()}return}
   else if(d.t==="gemo"){gFly(d.from,d.e);return}
-  else if(d.t==="gwait"){G={wait:true,scores:d.scores||{}};drawStage();return}
+  else if(d.t==="gwait"){G={wait:true,soon:!!d.soon,scores:d.scores||{}};drawStage();return}
   else if(d.t==="reacts"){const o=votes.get(d.id)||{mine:""};votes.set(d.id,{r:d.r||{},mine:"mine" in d?d.mine:o.mine})}
   else if(d.t==="msg"){if(hid.has(d.from))return;feed.push({k:"m",...d});if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
@@ -821,9 +821,9 @@ function drawPromo(){const P=$("#gpromo");if(!P)return;const on=inRoom&&gmode===
   const xx=h("button","x","✕");xx.type="button";xx.title=x.gpX;xx.setAttribute("aria-label",x.gpX);xx.onclick=()=>{try{localStorage.setItem("sa.gpx",String(Date.now()+864e5))}catch(e){}P.hidden=true};   // hidden for a day
   P.append(v,tx,go,xx)}
 function drawStage(){drawVs();const S=$("#stage");if(!S||gmode!=="game")return;const x=t();S.textContent="";
-  if(!G||G.wait){S.append(h("div","gnote",x.gWait));return}
+  if(!G||G.wait){S.append(h("div","gnote",G&&G.soon?x.gNewMatch:x.gWait));return}
   if(!BANK){S.append(h("div","gnote","…"));return}
-  if(G.win){const w=G.win,top=w.top,ids=Object.keys(w.scores).sort((a,b)=>w.scores[b]-w.scores[a]),nm=id=>{const m=mem.find(x=>x.id===id);return id===me?x.youPlus.replace("+","").trim():m&&m.cc?cName(m.cc):"?"};
+  if(G.win){const w=G.win,top=w.top,ids=Object.keys(w.scores).filter(id=>id===me||mem.some(m=>m.id===id)).sort((a,b)=>w.scores[b]-w.scores[a]),nm=id=>{const m=mem.find(x=>x.id===id);return id===me?x.youPlus.replace("+","").trim():m&&m.cc?cName(m.cc):"?"};
     const c=h("div","gwin"),cup=h("div","cup","🏆"),tt=h("h3",null,!w.winners.length?x.gNone:w.winners.length>1?x.gTie:w.winners[0]===me?x.gWinMe:x.gWin.replace("{c}",nm(w.winners[0])));
     const sub=h("p");w.winners.forEach(id=>sub.append(gflag(id)," "));if(w.winners.length)sub.append(x.gWith.replace("{n}",top).replace("{m}",w.of));
     const rk=h("div","rank");ids.forEach((id,i)=>{const r=h("div",w.scores[id]===top&&top>0?"w":"");r.append(h("i",null,["🥇","🥈","🥉"][i]||String(i+1)),gflag(id),h("span",null,nm(id)),h("b",null,"⭐ "+w.scores[id]));rk.append(r)});
@@ -831,7 +831,7 @@ function drawStage(){drawVs();const S=$("#stage");if(!S||gmode!=="game")return;c
     xb.onclick=()=>{const a=w.scores[me]||0,b=op?w.scores[op.id]||0:0,meM=mem.find(m=>m.id===me),fe=cc=>cc?String.fromCodePoint(...[...cc.toUpperCase()].map(ch=>127397+ch.charCodeAt(0))):"";
       const txt=(a>b?x.gxWon:a<b?x.gxLost:x.gxTie).replace("{c}",op&&op.cc?cName(op.cc)+" "+fe(op.cc):"").replace("{s}",a+"-"+b).replace("{me}",meM&&meM.cc?fe(meM.cc):"");
       window.open("https://x.com/intent/post?text="+encodeURIComponent(txt)+"&url="+encodeURIComponent(location.origin),"_blank","noopener")};
-    c.append(cup,tt,sub,rk,xb,h("p","nm",x.gNewMatch));S.append(c);return}
+    c.append(cup,tt,sub,rk);if(top>0&&me in w.scores)c.append(xb);c.append(h("p","nm",x.gNewMatch));S.append(c);return}   // nothing to post when nobody scored
   const it=G.meta,W=G.w||[];if(!it){S.append(h("div","gnote","…"));return}
   const TX=BANK.text||{},IC={emoji:"🧩",flag:"🚩",cap:"🏛️",trivia:"🧠",tf:"✅"},head=h("div","gh k-"+it.k);
   head.append(h("span","kd",IC[it.k]+" "+(TX[it.k]||it.k)),h("span","rd","· "+x.gMatch.replace("{a}",G.gi).replace("{b}",G.of)));

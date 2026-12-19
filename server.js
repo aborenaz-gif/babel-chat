@@ -362,6 +362,7 @@ function gameStart(room) {
 }
 function gameSync(room, c) {
   const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
+  if (g.win && !(c.id in g.win.scores)) return send(c, { t: "gwait", scores: {}, soon: true });   // came in on the last match's winner card: not theirs, wait for the next one
   const x = BYID.get(g.item);
   send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, q: meta(x), w: wordsFor(x, c.lang), order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, gi: g.gi, of: MATCH, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
   if (g.done) send(c, gameResult(room));
