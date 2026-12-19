@@ -1,6 +1,7 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
 import { detect as detectContact, digitsOf, mentionsPlatform, lonelyHandle } from "./lib/contact.js";
 import { isQuran } from "./lib/quran.js";
+import { BASE as TOPICS_BASE } from "./lib/topics.js";
 import { QUIZ, COUNTRIES, words, nOpts, headBank, oldBank, meta } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
@@ -567,6 +568,68 @@ async function genDaily() {
 }
 setInterval(genDaily, 15 * 60e3); setTimeout(genDaily, +process.env.GEN_MS || 90e3);
 
+// ---- quick topics (the 💡 by the chat box) ----
+// The fixed set from lib/topics.js plus about ten written each night for the season and the week; those
+// leave after 7 days. All are translated ahead into every language, so a topic sent costs no translation.
+const tpc = readJSON("tpc.json", { daily: [], seq: 0, days: {}, tr: {} }), tpFail = new Map();
+const topicsAll = () => { const cut = Date.now() - 7 * 864e5; return TOPICS_BASE.concat(tpc.daily.filter(t => t.at > cut)); };
+const topicById = id => topicsAll().find(t => t.id === id);
+function topicText(t, lang) {
+  if (lang === "en") return t.en;
+  if (lang === "ar" && t.ar) return t.ar;
+  if (process.env.MOCK_TRANSLATE) return "[" + lang + "] " + t.en;
+  return (tpc.tr[lang] && tpc.tr[lang][t.id]) || t.en;
+}
+async function topicsTranslate() {
+  if (process.env.MOCK_TRANSLATE || !settings.claudeKey || overBudget()) return;
+  for (const lang of settings.languages) {
+    if (lang === "en" || !LANGS[lang] || Date.now() - (tpFail.get(lang) || 0) < 30 * 60e3) continue;
+    const T = (tpc.tr[lang] ||= {}), todo = topicsAll().filter(t => !(lang === "ar" && t.ar) && !T[t.id]);
+    for (let i = 0; i < todo.length; i += 40) {
+      const part = todo.slice(i, i + 40), src = Object.fromEntries(part.map(t => [t.id, t.en]));
+      try {
+        const out = await askClaude(settings.claudeModel, "Translate every value of this JSON into " + LANGS[lang] + ". Each is a short, friendly question one person asks strangers from other countries in a chat. Write what a native speaker would naturally say, casual and warm, same meaning, about as short. Keep the keys. Answer with the JSON only.", JSON.stringify(src), 4000);
+        let ok = 0; for (const t of part) { const v = out && out[t.id]; if (typeof v === "string" && v.trim() && !(SCRIPT[lang] && offScript(v, lang))) { T[t.id] = v.trim(); ok++; } }
+        if (ok < part.length * 0.8) throw new Error("topics_lang");
+        writeJSON("tpc.json", tpc);
+      } catch (e) { console.error("topics", lang, String(e.message).slice(0, 80)); tpFail.set(lang, Date.now()); break; }
+    }
+  }
+}
+async function topicsDaily() {
+  if (process.env.MOCK_TRANSLATE || !settings.claudeKey || overBudget()) return;
+  const now = new Date(Date.now() + 3 * 3600e3), day = dayKey();
+  if (now.getUTCHours() < 3 || tpc.days[day]) return;
+  tpc.days[day] = -1;   // tried today, even if it fails
+  try {
+    const have = topicsAll().map(t => t.en).join("\n");
+    const out = await askClaude(settings.claudeModel,
+      "You write conversation starters for an anonymous chat that joins strangers from different countries, translated live. Write 10 short, friendly questions anyone from any country can answer, tied to this time of year and to happy, widely known things happening now (seasons, holidays, big sports events, new year, Ramadan, school holidays and the like). Nothing political, religious debate, sad news, dating or personal details. Each starts with one fitting emoji. Give English and Gulf-friendly simple Arabic. Answer with JSON only: {\"t\":[{\"e\":\"🎄\",\"en\":\"...\",\"ar\":\"...\"}]}",
+      "Today is " + now.toISOString().slice(0, 10) + ". Different from these:\n" + have, 3000);
+    const list = (out && Array.isArray(out.t) ? out.t : []).filter(x => x && typeof x.e === "string" && x.e.length <= 8 && typeof x.en === "string" && x.en.length < 120 && typeof x.ar === "string" && x.ar.length < 120 && /\p{Script=Arabic}/u.test(x.ar)).slice(0, 10);
+    for (const x of list) tpc.daily.push({ id: "d" + (++tpc.seq), e: x.e.trim(), en: x.en.trim(), ar: x.ar.trim(), at: Date.now() });
+    const cut = Date.now() - 7 * 864e5, gone = tpc.daily.filter(t => t.at <= cut).map(t => t.id);
+    tpc.daily = tpc.daily.filter(t => t.at > cut); for (const T of Object.values(tpc.tr)) for (const id of gone) delete T[id];
+    for (const d of Object.keys(tpc.days).sort().slice(0, -30)) delete tpc.days[d];
+    tpc.days[day] = list.length; writeJSON("tpc.json", tpc);
+    await topicsTranslate();
+  } catch (e) { console.error("topics_daily", String(e.message).slice(0, 80)); }
+}
+setTimeout(topicsTranslate, 120e3); setInterval(topicsTranslate, 6 * 3600e3); setInterval(topicsDaily, 20 * 60e3); setTimeout(topicsDaily, 150e3);
+function onTopic(c, id) {
+  const room = c.room && rooms.get(c.room); if (!room || room.mode === "game") return;
+  const now = Date.now(); if (mutedUntil(c) > now) return;
+  if (now - (c.topicAt || 0) < 5000) return; c.topicAt = now;
+  const tp = topicById(id); if (!tp) return;
+  const text = tp.e + " " + topicText(tp, c.lang);
+  (room.recent ||= []).push(tp.en); if (room.recent.length > 3) room.recent.shift();
+  bump("msgs"); today().hours[hourOf()]++; { const d = today(); d.topics = (d.topics || 0) + 1; }
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), text, topic: true, at: now };
+  (room.authors ||= new Map()).set(m.id, c.id); if (room.authors.size > 400) room.authors.delete(room.authors.keys().next().value);
+  for (const o of room) if (!cut(o, c)) send(o, m);
+  for (const o of room) if (o !== c && o.lang !== c.lang && !cut(o, c)) send(o, { t: "tr", id: m.id, text: tp.e + " " + topicText(tp, o.lang) });   // already translated: no waiting
+}
+
 // ---- "this question is wrong" ----
 // Three different people flagging a question switch it off until the admin looks at it.
 function flagQuestion(c, id) {
@@ -1123,6 +1186,11 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
   if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
+  if (p === "/api/topics") {   // the quick topics in one language
+    const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en"), L = LANGS[lang] ? lang : "en";
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=900" });
+    return res.end(JSON.stringify({ list: topicsAll().map(t => ({ id: t.id, e: t.e, t: topicText(t, L) })) }));
+  }
   if (p === "/api/gbank") {   // the game's labels and city names in a language; the questions themselves come with each round
     const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en");
     const L = LANGS[lang] && settings.languages.includes(lang) ? lang : "en";
@@ -1272,6 +1340,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "gemo" && GEMO.includes(m.e)) onGemo(c, m.e);
+    else if (m.t === "topic" && typeof m.id === "string" && m.id.length < 12) onTopic(c, m.id);
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
