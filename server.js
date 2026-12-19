@@ -1300,7 +1300,7 @@ wss.on("connection", (ws, req) => {
 });
 
 let onlineTimer = null;
-const gamers = () => { let n = 0; for (const r of rooms.values()) if (r.mode === "game") n += r.size; return n; };   // people in a game right now, shown on the chat's games strip
+const gamers = () => { const g = (stats.days[dayKey(Date.now())] || {}).games || {}; return { j: g.joins || 0, a: g.votes || 0 }; };   // today: how many times the games were entered, and answers given   // people in a game right now, shown on the chat's games strip
 function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; notePeak(); const d = last24(), g = gamers(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d, games: g }); }, 1000); }
 setInterval(bcastOnline, 30000);
 /* the most people online in each hour, Riyadh time ("2026-12-16T12" -> 37), kept three years for the Online chart */
