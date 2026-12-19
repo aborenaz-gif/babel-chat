@@ -1,5 +1,5 @@
 // Babel - anonymous chat rooms with live translation + admin dashboard
-import { detect as detectContact, digitsOf } from "./lib/contact.js";
+import { detect as detectContact, digitsOf, mentionsPlatform, lonelyHandle } from "./lib/contact.js";
 import { isQuran } from "./lib/quran.js";
 import { QUIZ, COUNTRIES, words, nOpts, headBank, oldBank, meta } from "./lib/games.js";
 import { readFileSync } from "node:fs";
@@ -817,7 +817,9 @@ async function onMessage(c, text, re = null) {
   const verse = isQuran(text);   // a verse of the Quran goes through as written, unchecked
   if (settings.moderation !== false && !verse) {
     c.digits = (c.digits || []).filter(x => now - x.at < 120000);
-    const hit = detectContact(text, c.digits.map(x => x.d).join(""));
+    let hit = detectContact(text, c.digits.map(x => x.d).join(""));
+    if (!hit && room.platAt && now - room.platAt < 120000 && lonelyHandle(text)) hit = { kind: "handle", match: text };   // "Instagram?" then a bare username
+    if (mentionsPlatform(text)) room.platAt = now;
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
     if (hit && hit.kind === "link" && RIVAL.test(hit.match) && !c.founder) { shadowBan(c, "rival", text); return; }   // advertising another chat site: silent ban, nothing tells it so
     if (hit) {
