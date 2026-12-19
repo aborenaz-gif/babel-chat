@@ -290,7 +290,7 @@ function resume(c, r) {
   c.resumedAt = Date.now();   // typing done before a reconnect (a deploy, a network blip) was seen by the old connection
   if (ghost) { c.lastTyping = ghost.lastTyping; c.met = ghost.met; c.strikes = ghost.strikes; c.digits = ghost.digits; c.blocks = ghost.blocks; c.reports = ghost.reports; }
   room.mode ||= c.mode || "chat";
-  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: r.room, resumed: true, members: members(room), size: settings.roomSize, mode: room.mode });
+  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: r.room, resumed: true, members: members(room), size: capOf(room), mode: room.mode });
   if (ghost && ghost.buf) for (const o of ghost.buf) if (!String(o.t).startsWith("g")) send(c, o);           // what they missed while away (the game state is sent fresh below)
   if (room.mode === "game") { c.gameAt = (ghost && ghost.gameAt) || Date.now(); gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, resumed: true, members: members(room) });
@@ -327,13 +327,21 @@ let ALL = [], BYID = new Map();
 function rebuild() { BYID = new Map([...QUIZ, ...genq.items].map(x => [x.id, x])); ALL = [...BYID.values()].filter(x => !qoff.off[x.id]); }
 rebuild();
 let gDirty = false;
+// the only way two players talk: one of these, flown from their flag; a short pause between them stops spam
+const GEMO = ["👏", "😂", "😮", "🔥", "😢", "🤝", "😎", "🙏", "💪", "❤️", "🤔", "👋"];
+function onGemo(c, e) {
+  const room = c.room && rooms.get(c.room); if (!room || room.mode !== "game") return;
+  const now = Date.now(); if (now - (c.gemoAt || 0) < 600) return; c.gemoAt = now;
+  for (const o of room) if (!cut(o, c)) send(o, { t: "gemo", from: c.id, e });
+  const d = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); d.emo = (d.emo || 0) + 1;
+}
 function gNote(f, n = 1) { const h = (gHours[peakKey()] ||= { joins: 0, rounds: 0, votes: 0, matches: 0, secs: 0, stays: 0 }); h[f] = (h[f] || 0) + n; gDirty = true; }
 setInterval(() => {
   if (!gDirty) return; gDirty = false;
   const old = peakKey(Date.now() - 400 * 864e5); for (const k of Object.keys(gHours)) if (k < old) delete gHours[k];
   writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ);
 }, 60000);
-const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 12, WIN_MS = 15000;   // a match is 12 quiz rounds (5 s between them, the winner card stays 15 s); a right answer is 10 points, up to 5 more for speed
+const ROUND_MS = 12000, BREAK_MS = 5000, MATCH = 7, WIN_MS = 15000;   // a match is 7 quiz rounds (5 s between them, the winner card stays 15 s); a right answer is 10 points, up to 5 more for speed
 const KINDS = ["emoji", "flag", "cap", "trivia", "tf"];
 function gamePick(room) {   // the kinds take turns; inside a kind, no question comes back until all of them have been asked
   const kind = KINDS[(room.gN || 0) % KINDS.length], ids = ALL.filter(x => x.k === kind).map(x => x.id);
@@ -631,12 +639,14 @@ function reportOrBlock(c, m) {
 }
 const cut = (a, b) => !!(a.blocks && a.blocks.has(b.id)) || !!(b.blocks && b.blocks.has(a.id));
 const RELAX_MS = 30000;
-function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > RELAX_MS; }
+// games are a duel: two people, from two countries if anyone is there; after 15 s alone anyone will do
+const capOf = room => (room.mode || "chat") === "game" ? 2 : settings.roomSize;
+function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > (room.mode === "game" ? 15000 : RELAX_MS); }
 function pickRoom(c, avoid, now, relaxed) {
   const met = recent(c, now), diverse = settings.diverseRooms !== false, cap = settings.maxSameCountry || 1;
   let best = null, bs = null;
   for (const [id, room] of rooms) {
-    if (id === avoid || room.size >= settings.roomSize || room.has(c) || (room.mode || "chat") !== (c.mode || "chat") || !!room.shadow !== !!c.shadow) continue;   // spammers only ever meet spammers   // chat rooms and game rooms never mix
+    if (id === avoid || room.size >= capOf(room) || room.has(c) || (room.mode || "chat") !== (c.mode || "chat") || !!room.shadow !== !!c.shadow) continue;   // spammers only ever meet spammers   // chat rooms and game rooms never mix
     if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
     if ([...room].some(o => blockedPair(c, o))) continue;
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
@@ -654,7 +664,7 @@ function placeInto(c, best, moved) {
   if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; if (c.shadow) r.shadow = true; rooms.set(id, r); }
   const room = rooms.get(id);
   room.add(c); c.room = id; markLonely(room, now);
-  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: id, members: members(room), size: settings.roomSize, moved: !!moved, mode: room.mode });
+  send(c, { t: "joined", you: c.id, rtop: reactTop(), room: id, members: members(room), size: capOf(room), moved: !!moved, mode: room.mode });
   if (room.mode === "game") { if (!c.gameAt) c.gameAt = now; gameSync(room, c); }
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
   if (!moved) ticker(c);
@@ -806,7 +816,7 @@ function onVote(c, id, v) {
 }
 async function onMessage(c, text, re = null) {
   const room = rooms.get(c.room);
-  if (!room) return;
+  if (!room || room.mode === "game") return;   // no writing in a game: the two speak in emoji only
   const now = Date.now();
   { const mu = mutedUntil(c); if (mu) return send(c, { t: "muted", until: mu }); }
   c.stamps = c.stamps.filter(s => now - s < 10000);
@@ -1254,6 +1264,7 @@ wss.on("connection", (ws, req) => {
       if (mu) send(c, { t: "muted", until: mu }); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
+    else if (m.t === "gemo" && GEMO.includes(m.e)) onGemo(c, m.e);
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
