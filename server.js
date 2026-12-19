@@ -669,6 +669,7 @@ function placeInto(c, best, moved) {
   room.add(c); c.room = id; markLonely(room, now);
   send(c, { t: "joined", you: c.id, rtop: reactTop(), room: id, members: members(room), size: capOf(room), moved: !!moved, mode: room.mode });
   if (room.mode === "game") { if (!c.gameAt) c.gameAt = now; gameSync(room, c); }
+  bcastOnline();
   for (const o of room) if (o !== c) send(o, { t: "came", id: c.id, members: members(room) });
   if (!moved) ticker(c);
 }
@@ -1243,7 +1244,7 @@ wss.on("connection", (ws, req) => {
   clients.add(c);
   const d = today(); if (clients.size > d.peak) d.peak = clients.size;
   const h = hourOf(); if (clients.size > d.online[h]) d.online[h] = clients.size;
-  send(c, { t: "hello", online: clients.size, day: last24(), ...clientConfig() });
+  send(c, { t: "hello", online: clients.size, day: last24(), games: gamers(), ...clientConfig() });
   bcastOnline();
   ws.on("pong", () => (c.alive = true));
   ws.on("error", () => { try { ws.terminate(); } catch {} });   // a bad frame (too big, broken) closes that one socket; without this the error crashed the whole server
@@ -1298,7 +1299,8 @@ wss.on("connection", (ws, req) => {
 });
 
 let onlineTimer = null;
-function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; notePeak(); const d = last24(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d }); }, 1000); }
+const gamers = () => { let n = 0; for (const r of rooms.values()) if (r.mode === "game") n += r.size; return n; };   // people in a game right now, shown on the chat's games strip
+function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; notePeak(); const d = last24(), g = gamers(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d, games: g }); }, 1000); }
 setInterval(bcastOnline, 30000);
 /* the most people online in each hour, Riyadh time ("2026-12-16T12" -> 37), kept three years for the Online chart */
 const peaks = readJSON("peaks.json", {});
