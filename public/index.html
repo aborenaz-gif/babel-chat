@@ -186,6 +186,11 @@ h2.rot{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.3;font-weight:700;c
 #gvs .pl.me .sc{color:#69db7c}#gvs .pl.op .sc{color:#f0997b}
 #gvs .vs{color:var(--mute);font-size:12px;font-weight:700}
 #gvs .wait{opacity:.45}
+#chat{position:relative}
+.gsE{position:absolute;z-index:6;font-size:28px;line-height:1;pointer-events:none;display:flex;align-items:flex-end;animation:gsUp 2.6s ease-out forwards}
+.gsE .gsF{width:16px!important;height:auto!important;border-radius:2px;margin-inline-start:-6px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+@keyframes gsUp{0%{opacity:0;transform:translateY(0) scale(.4)}10%{opacity:1;transform:translateY(-20px) scale(1.1)}100%{opacity:0;transform:translateY(-330px) translateX(var(--sx))}}
+@media (prefers-reduced-motion:reduce){.gsE{animation-duration:1.2s}}
 #gvs .flyE{position:absolute;font-size:30px;pointer-events:none;animation:gFly 1.6s ease-out forwards;z-index:3}
 @keyframes gFly{0%{opacity:0;transform:translateY(10px) scale(.5)}15%{opacity:1;transform:translateY(-6px) scale(1.15)}100%{opacity:0;transform:translateY(-80px) scale(1)}}
 #gvs .bump{animation:gBump .35s}@keyframes gBump{50%{transform:scale(1.18)}}
@@ -819,9 +824,11 @@ function drawVs(){const V=$("#gvs");if(gmode!=="game")return;let inn=V.querySele
   const side=(m,cls,label)=>{const p=h("div","pl "+cls+(m?"":" wait"));p.dataset.id=m?m.id:"";const f=m?fl(m.lang,m.cc):h("span",null,"❔");f.classList.add("fl");f.style.fontSize="38px";
     p.append(f,h("span","nm",m&&m.cc?cName(m.cc):label),h("span","sc",String(m?sc[m.id]||0:0)));return p};
   inn.append(side(meM,"me",""),h("span","vs","VS"),side(op,"op","…"))}
-function gFly(id,e){const V=$("#gvs"),p=V.querySelector('.pl[data-id="'+id+'"]');if(!p)return;const f=p.firstChild,r=p.getBoundingClientRect(),vr=V.getBoundingClientRect(),s=h("span","flyE",e);
-  s.style.left=(r.left-vr.left+r.width/2-15+(Math.random()*24-12))+"px";s.style.top=(r.top-vr.top-4)+"px";V.append(s);setTimeout(()=>s.remove(),1700);
-  if(f){f.classList.remove("bump");void f.offsetWidth;f.classList.add("bump")}}
+// a reaction rises from the emoji bar like a live-stream bubble: mine on the right, theirs on the left with their flag
+function gFly(id,e){const C=$("#chat"),B=$("#bar");if(!C||!B)return;const cr=C.getBoundingClientRect(),br=B.getBoundingClientRect(),mine=id===me,s=h("span","gsE",e);
+  if(!mine){const m=mem.find(x=>x.id===id);if(m){const f=fl(m.lang,m.cc);f.classList.add("gsF");s.append(f)}}
+  s.style.left=((mine?cr.width-52:22)+(Math.random()*16-8))+"px";s.style.top=(br.top-cr.top-30)+"px";s.style.setProperty("--sx",(Math.random()*50-25)+"px");
+  C.append(s);setTimeout(()=>s.remove(),2700)}
 let GAMERS={j:0,a:0};const RIVALS=["br","jp","kr","tr","eg","in","fr","mx","de","id","ng","it","es","pk","us","gb"];
 const gpHidden=()=>{try{return Date.now()<+(localStorage.getItem("sa.gpx")||0)}catch(e){return false}};
 // today's numbers, one at a time, each sliding up in turn
