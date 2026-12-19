@@ -13,10 +13,9 @@ jobs:
           username: ${{ secrets.DO_USER || 'root' }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            L=$(pm2 jlist | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const p=JSON.parse(d).find(x=>x.name==="babel");console.log(p.pm2_env.pm_err_log_path+" "+p.pm2_env.pm_out_log_path)})')
-            E=$(echo $L | cut -d" " -f1); O=$(echo $L | cut -d" " -f2)
-            echo " out: err lines total $(wc -l < $E)"
-            stat -c ' out: err mtime %y' $E
-            tail -n 3000 $E | grep -n 'combo_format' | tail -1 | cut -c1-60 | sed 's/^/ out: last combo_format at line /'
-            tail -n 3000 $E | tail -n 15 | cut -c1-160 | sed 's/^/ out: /'
-            tail -n 5 $O | cut -c1-160 | sed 's/^/ out: OUT /'
+            cd /opt/babel/data && node -e '
+            let t={};try{t=require("./tpc.json")}catch(e){console.log("out: no tpc yet")}
+            const tr=t.tr||{};console.log("out: langs "+Object.keys(tr).length+" "+Object.entries(tr).map(([l,v])=>l+":"+Object.keys(v).length).join(" "));
+            for(const l of ["tr","ko","ja","es","hi"])if(tr[l])console.log("out: "+l+" b1="+tr[l].b1+" | b6="+tr[l].b6)'
+            L=$(pm2 jlist | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{console.log(JSON.parse(d).find(x=>x.name==="babel").pm2_env.pm_err_log_path)})')
+            tail -n 300 $L | grep -i topics | tail -5 | cut -c1-160 | sed 's/^/ out: /'
