@@ -167,9 +167,9 @@ h2.rot{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.3;font-weight:700;c
 .gprot{position:relative;height:16px;overflow:hidden;display:block!important}
 .gprot>span{position:absolute;inset:0;display:flex;align-items:center;gap:5px;white-space:nowrap}
 .waitc .gprot>span{justify-content:center}
-.gprot.two>span{animation:gpRot 6s infinite}.gprot.two>span:nth-child(2){animation-delay:3s;opacity:0}
-@keyframes gpRot{0%{transform:translateY(100%);opacity:0}8%,42%{transform:translateY(0);opacity:1}50%,100%{transform:translateY(-100%);opacity:0}}
-@media (prefers-reduced-motion:reduce){.gprot.two>span:nth-child(2){display:none}.gprot.two>span{opacity:1;transform:none}}
+.gprot>span{transform:translateY(100%);opacity:0;transition:transform .35s ease,opacity .35s ease}
+.gprot>span.on{transform:none;opacity:1}.gprot>span.out{transform:translateY(-100%);opacity:0}
+@media (prefers-reduced-motion:reduce){.gprot>span{transition:none}}
 @media (prefers-reduced-motion:reduce){#gpromo *,.waitc *,.waitc .rad::after{animation:none!important}}
 /* games: a duel, the two flags face each other; no writing, only the emoji pad */
 .gamemode #feed,.gamemode #typing,.gamemode #inp,.gamemode #send,.gamemode #rpbar{display:none!important}
@@ -825,7 +825,11 @@ const gpHidden=()=>{try{return Date.now()<+(localStorage.getItem("sa.gpx")||0)}c
 const liveEl=()=>{const s=h("small","gprot"),x=t(),nf=n=>n.toLocaleString(uiLang==="ar"?"ar-SA-u-nu-latn":"en-US");
   if(GAMERS.j>0){const a=h("span");a.append(h("i"),x.gpJ.replace("{n}",nf(GAMERS.j)));s.append(a)}
   if(GAMERS.a>0)s.append(h("span",null,"🧠 "+x.gpA.replace("{n}",nf(GAMERS.a))));
-  if(s.children.length===2)s.classList.add("two");return s};
+  if(s.children.length===2){s.classList.add("two");s.children[gpIdx%2].classList.add("on")}else if(s.firstChild)s.firstChild.classList.add("on");return s};
+// the strip is drawn again whenever the online count changes (often every second), so the turn is kept here, not in a CSS animation that would start over
+let gpIdx=0;setInterval(()=>{gpIdx++;document.querySelectorAll(".gprot.two").forEach(r=>{const [a,b]=[r.children[gpIdx%2],r.children[(gpIdx+1)%2]];
+  b.classList.remove("on");b.classList.add("out");a.classList.remove("out");a.style.transition="none";void a.offsetWidth;a.style.transition="";a.classList.add("on");
+  setTimeout(()=>b.classList.remove("out"),400)})},3000);
 function drawPromo(){const P=$("#gpromo");if(!P)return;const on=inRoom&&gmode==="chat"&&!gpHidden()&&mem.some(m=>m.id!==me);P.hidden=!on;if(!on)return;
   const x=t(),meM=mem.find(m=>m.id===me),myCc=(meM&&meM.cc)||"sa",rv=RIVALS.filter(c=>c!==String(myCc).toLowerCase())[Math.floor(Date.now()/9e4)%(RIVALS.length-1)];
   P.textContent="";const v=h("span","vsf"),a=h("span"),b=h("span");a.append(fl("en",myCc));b.append(fl("en",rv));v.append(a,h("b",null,"VS"),b);
