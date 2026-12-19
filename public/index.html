@@ -187,6 +187,7 @@ h2.rot{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.3;font-weight:700;c
 #gvs .vs{color:var(--mute);font-size:12px;font-weight:700}
 #gvs .wait{opacity:.45}
 #chat{position:relative}
+html,button,#gpad button{touch-action:manipulation}   /* quick taps on the emoji are not a double-tap zoom */
 .gsE{position:absolute;z-index:6;font-size:28px;line-height:1;pointer-events:none;display:flex;align-items:flex-end;animation:gsUp 2.6s ease-out forwards}
 .gsE .gsF{width:16px!important;height:auto!important;border-radius:2px;margin-inline-start:-6px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 @keyframes gsUp{0%{opacity:0;transform:translateY(0) scale(.4)}10%{opacity:1;transform:translateY(-20px) scale(1.1)}100%{opacity:0;transform:translateY(-330px) translateX(var(--sx))}}
@@ -786,7 +787,8 @@ function render(){if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(render,300
 }
 
 const vv=window.visualViewport;
-let maxVV=0;function fitVV(){if(!vv)return;document.documentElement.style.setProperty("--vh",vv.height+"px");document.documentElement.style.setProperty("--vt",(inRoom?Math.max(0,vv.offsetTop):0)+"px");maxVV=Math.max(maxVV,vv.height);const typing=touch&&document.activeElement===$("#inp");document.body.classList.toggle("kb",inRoom&&(typing||vv.height<maxVV*0.8));if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
+let maxVV=0;function fitVV(){if(!vv||vv.scale>1.02)return;   // zoomed in: the visible area is not the screen, sizing to it would squeeze the page
+  document.documentElement.style.setProperty("--vh",vv.height+"px");document.documentElement.style.setProperty("--vt",(inRoom?Math.max(0,vv.offsetTop):0)+"px");maxVV=Math.max(maxVV,vv.height);const typing=touch&&document.activeElement===$("#inp");document.body.classList.toggle("kb",inRoom&&(typing||vv.height<maxVV*0.8));if(inRoom){window.scrollTo(0,0);const f=$("#feed");f.scrollTop=f.scrollHeight}}
 if(vv){vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV)}
 $("#inp").addEventListener("focus",()=>{fitVV();setTimeout(fitVV,60);setTimeout(fitVV,350)});$("#inp").addEventListener("blur",()=>setTimeout(fitVV,60));
 const touch=matchMedia("(pointer:coarse)").matches;
