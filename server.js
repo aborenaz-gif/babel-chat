@@ -583,6 +583,7 @@ function join(c, avoid) {
   const now = Date.now();
   const prev = rooms.get(c.room);
   if (prev) for (const o of prev) if (o !== c) { remember(c, o.id, now); remember(o, c.id, now); }
+  if (prev && prev.mode === "game") { const cc = [...prev].filter(o => o !== c && o.cc).map(o => o.cc); if (cc.length) c.lastOppCc = new Set(cc); }   // after a skip in a game, someone from another country comes first
   leave(c);
   bump(had ? "skips" : "joins");
   if (had) stats.total.joins += 0;
@@ -652,8 +653,10 @@ function pickRoom(c, avoid, now, relaxed) {
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
     if (diverse && same >= cap && !relaxed && !lonely(room, now)) continue;
     const kinds = new Set([...room].map(o => o.cc || "?")).size;
-    const score = diverse ? [same, -kinds, -room.size] : [0, 0, -room.size];
-    if (!bs || score[0] < bs[0] || (score[0] === bs[0] && (score[1] < bs[1] || (score[1] === bs[1] && score[2] < bs[2])))) { best = id; bs = score; }
+    const again = room.mode === "game" && c.lastOppCc ? [...room].filter(o => c.lastOppCc.has(o.cc)).length : 0;   // the country just played against
+    const score = diverse ? [again, same, -kinds, -room.size] : [again, 0, 0, -room.size];
+    const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+    if (!bs || less(score, bs)) { best = id; bs = score; }
   }
   return best;
 }
