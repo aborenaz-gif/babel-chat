@@ -818,7 +818,7 @@ async function onMessage(c, text, re = null) {
   if (settings.moderation !== false && !verse) {
     c.digits = (c.digits || []).filter(x => now - x.at < 120000);
     let hit = detectContact(text, c.digits.map(x => x.d).join(""));
-    if (!hit && room.platAt && now - room.platAt < 120000 && lonelyHandle(text)) hit = { kind: "handle", match: text };   // "Instagram?" then a bare username
+    if (!hit && room.platAt && now - room.platAt < 300000 && lonelyHandle(text)) hit = { kind: "handle", match: text };   // "Instagram?" then a bare username
     if (mentionsPlatform(text)) room.platAt = now;
     const d0 = digitsOf(text); if (d0) c.digits.push({ d: d0, at: now });
     if (hit && hit.kind === "link" && RIVAL.test(hit.match) && !c.founder) { shadowBan(c, "rival", text); return; }   // advertising another chat site: silent ban, nothing tells it so
