@@ -362,11 +362,11 @@ function gameStart(room) {
 }
 function gameSync(room, c) {
   const g = room.g; if (!g) return send(c, { t: "gwait", scores: room.scores || {} });
-  if (g.win && !(c.id in g.win.scores)) return send(c, { t: "gwait", scores: {}, soon: true });   // came in on the last match's winner card: not theirs, wait for the next one
+  if (g.win && !(c.id in g.win.scores)) return send(c, { t: "gwait", scores: {}, soon: true, next: Math.max(0, g.next - Date.now()) });   // came in on the last match's winner card: not theirs, wait for the next one
   const x = BYID.get(g.item);
   send(c, { t: "ground", n: g.n, kind: g.kind, item: g.item, q: meta(x), w: wordsFor(x, c.lang), order: g.order, left: Math.max(0, g.ends - Date.now()), dur: ROUND_MS, gi: g.gi, of: MATCH, voted: [...g.votes.keys()], mine: g.votes.get(c.id) ?? null, scores: room.scores || {} });
   if (g.done) send(c, gameResult(room));
-  if (g.win) send(c, g.win);
+  if (g.win) send(c, { ...g.win, next: Math.max(0, g.next - Date.now()) });
 }
 const gAnswer = g => g.kind === "tf" ? (BYID.get(g.item).a ? 0 : 1) : g.order.indexOf(0);
 function gameResult(room) {
@@ -393,7 +393,7 @@ function gameEnd(room) {
     g.win = { t: "gwin", scores: Object.fromEntries(present.map(id => [id, sc[id] || 0])), winners: top > 0 ? present.filter(id => (sc[id] || 0) === top) : [], top, of: MATCH };
     g.next = Date.now() + 2500 + WIN_MS; room.gReset = true;   // the winner card comes 2.5 s after the last answer and stays WIN_MS
     const d = today().games; if (d) d.matches = (d.matches || 0) + 1; gNote("matches");
-    setTimeout(() => { if (room.g === g) for (const o of room) send(o, g.win); }, 2500);
+    setTimeout(() => { if (room.g === g) for (const o of room) send(o, { ...g.win, next: Math.max(0, g.next - Date.now()) }); }, 2500);
   }
 }
 setInterval(() => {
@@ -1300,7 +1300,7 @@ wss.on("connection", (ws, req) => {
 });
 
 let onlineTimer = null;
-const gamers = () => { const g = (stats.days[dayKey(Date.now())] || {}).games || {}; return { j: g.joins || 0, a: g.votes || 0 }; };   // today: how many times the games were entered, and answers given   // people in a game right now, shown on the chat's games strip
+const gamers = () => { let j = 0, a = 0; for (let i = 0; i < 24; i++) { const h = gHours[peakKey(Date.now() - i * 3600e3)]; if (h) { j += h.joins || 0; a += h.votes || 0; } } return { j, a }; };   // the last 24 hours: games entered and answers given, so it never starts again from zero   // people in a game right now, shown on the chat's games strip
 function bcastOnline() { if (onlineTimer) return; onlineTimer = setTimeout(() => { onlineTimer = null; notePeak(); const d = last24(), g = gamers(); for (const c of clients) send(c, { t: "online", n: clients.size, day: d, games: g }); }, 1000); }
 setInterval(bcastOnline, 30000);
 /* the most people online in each hour, Riyadh time ("2026-12-16T12" -> 37), kept three years for the Online chart */
