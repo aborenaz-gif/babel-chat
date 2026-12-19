@@ -362,7 +362,7 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .wx{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-inline-start:4px;white-space:nowrap;line-height:1.5}
 .wx.hot{background:#ffe1cc;color:#b4461a}.wx.warm{background:#fff0c2;color:#8a6200}.wx.mild{background:#e6f2e0;color:#3b7a2a}.wx.cool{background:#e3eefc;color:#2f5f9a}.wx.cold{background:#dcecff;color:#1f5fa8}.wx.wet{background:#e3e8f2;color:#3a4a66}
 :root[data-theme=dark] .wx.hot{background:#4a2a1c;color:#ffb38a}:root[data-theme=dark] .wx.warm{background:#463a17;color:#f2cf6a}:root[data-theme=dark] .wx.mild{background:#24391f;color:#9bd68a}:root[data-theme=dark] .wx.cool,:root[data-theme=dark] .wx.cold{background:#1c2e45;color:#9cc4ff}:root[data-theme=dark] .wx.wet{background:#2a303d;color:#b7c2d8}
-.bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding:12px;border-top:1px solid var(--line)}
 .bar button{min-height:46px;padding:0 16px;border-radius:999px;font-weight:600}
 #skip{position:relative;overflow:hidden;background:transparent;border:1px solid var(--line);padding:0 14px;transition:border-color .25s,min-width .3s}
 #skip span{position:relative}#skip .fill{position:absolute;inset:0;background:rgba(242,193,78,.22);transform-origin:left;transform:scaleX(0);pointer-events:none}
@@ -386,12 +386,21 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .menu button:hover,.menu button:focus-visible{background:var(--line);outline:0}
 .menu button svg{width:18px;height:18px;flex:none}
 .menu .danger{color:#c0392b}
-#send{width:46px;padding:0;background:var(--ink);color:var(--bg);border:0;display:flex;align-items:center;justify-content:center}
+#send{padding:0;background:var(--ink);color:var(--bg);border:0;display:flex;align-items:center;justify-content:center}
 #send svg{width:20px;height:20px}
 [dir=rtl] #send svg{transform:scaleX(-1)}
 #send:active{transform:scale(.94)}
-#inp{min-height:46px;border-radius:999px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px}
-#inp:focus{border-color:var(--pri2);outline:0}
+/* one field: the text, and at its end 💡 while empty or the send button once something is typed */
+#field{display:flex;align-items:center;gap:2px;min-width:0;height:48px;border-radius:999px;border:1px solid var(--line);background:var(--bg);padding:0 4px;padding-inline-start:14px;cursor:text}
+#field:focus-within{border-color:var(--pri2)}
+#inp{flex:1;min-width:0;min-height:44px;border:0;background:transparent;padding:0;font-size:16px}
+#field #tbulb,#field #send{flex:none;width:40px!important;height:40px!important;min-height:0!important;min-width:0!important;border-radius:50%;padding:0}
+#field #tbulb{border:0;background:transparent}
+#field #tbulb.on{background:#f2c14e}
+#field #send{display:none}
+#field.typed #send{display:flex}#field.typed #tbulb{display:none}
+.gamemode #field{display:none!important}
+#inp:focus{outline:0}
 </style>
 <section id="chat" hidden>
   <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="gexitBtn" hidden></button><div class="more"><button type="button" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><div class="menu" id="moreMenu" role="menu" hidden><button type="button" role="menuitem" id="gexitMi" hidden><span id="gexitTx"></span></button><button type="button" role="menuitem" id="gameBtn"><span aria-hidden="true">🎲</span><span id="gameTx"></span></button><button type="button" role="menuitem" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span id="shareTx"></span></button><button type="button" role="menuitem" id="repBtn" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="repTx"></span></button></div></div></div>
@@ -408,9 +417,11 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
   <form class="bar" id="bar">
     <button type="button" id="skip"><i class="fill"></i><span id="skipTx">Skip</span></button>
     <div id="gpad" hidden></div>
-    <input id="inp" maxlength="280" autocomplete="off" dir="auto" placeholder="Say something…">
-    <button type="button" id="tbulb" aria-expanded="false">💡</button>
-    <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <div id="field">
+      <input id="inp" maxlength="280" autocomplete="off" dir="auto" placeholder="Say something…">
+      <button type="button" id="tbulb" aria-expanded="false">💡</button>
+      <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
   </form>
 </section>
 
@@ -966,6 +977,10 @@ $("#skip").onclick=()=>{const b=$("#skip");
   if(!b.classList.contains("arm")&&mem.some(m=>m.id!==me)){b.classList.add("arm");$("#skipTx").textContent=t().sure;skipT=setTimeout(skipReset,3000);return}
   skipReset();mem=[];feed=[];render();out({t:"join",lang,skip:true,mode:gmode,src:"skip"})};
 let lastType=0;$("#inp").oninput=()=>{const n=Date.now();if(n-lastType>3000){lastType=n;out({t:"typing"})}};
+const fieldUpd=()=>$("#field").classList.toggle("typed",!!$("#inp").value.trim());
+$("#inp").addEventListener("input",fieldUpd);$("#field").addEventListener("click",e=>{if(e.target.id==="field")$("#inp").focus()});
+$("#send").addEventListener("mousedown",e=>e.preventDefault());   // keeps the keyboard open after sending
+$("#bar").addEventListener("submit",()=>setTimeout(fieldUpd,0));
 $("#bar").onsubmit=e=>{e.preventDefault();setTimeout(fitVV,30);const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";out({t:"msg",text:v.slice(0,cfg.maxLen),...(replyTo&&msgById(replyTo)?{re:replyTo}:{})});clearReply()};
 $("#rpX").onclick=clearReply;
 fetch("/config").then(r=>r.json()).then(setCfg).catch(()=>{});
