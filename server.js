@@ -646,7 +646,7 @@ function join(c, avoid) {
   const had = c.room;
   const now = Date.now();
   const prev = rooms.get(c.room);
-  if (prev) for (const o of prev) if (o !== c) { remember(c, o.id, now); remember(o, c.id, now); }
+  if (prev) for (const o of prev) if (o !== c) { remember(c, o.id, now); remember(o, c.id, now); (c.left ||= new Map()).set(o.id, now); (o.left ||= new Map()).set(c.id, now); }   // left: never put straight back together, even when waiting
   if (prev && prev.mode === "game") { const cc = [...prev].filter(o => o !== c && o.cc).map(o => o.cc); if (cc.length) c.lastOppCc = new Set(cc); }   // after a skip in a game, someone from another country comes first
   leave(c);
   bump(had ? "skips" : "joins");
@@ -703,7 +703,9 @@ function reportOrBlock(c, m) {
   send(c, { t: m.t === "report" ? "reported" : "blocked_user", target: t.id });   // stays in this chat; the two no longer see each other's messages
 }
 const cut = (a, b) => !!(a.blocks && a.blocks.has(b.id)) || !!(b.blocks && b.blocks.has(a.id));
-const RELAX_MS = 30000;
+const RELAX_MS = 3000;   // after 3 s alone: someone from your own country, or someone you met earlier, rather than waiting
+const LEFT_MS = 2 * 60e3;   // but never the person you just skipped or who just skipped you, for 2 minutes
+const justLeft = (a, b, now) => { const t = a.left && a.left.get(b.id); return !!t && now - t < LEFT_MS; };
 // games are a duel: two people, from two countries if anyone is there; after 15 s alone anyone will do
 const capOf = room => (room.mode || "chat") === "game" ? 2 : settings.roomSize;
 function lonely(room, now) { return room.size === 1 && room.lonelySince && now - room.lonelySince > (room.mode === "game" ? 15000 : RELAX_MS); }
@@ -712,7 +714,8 @@ function pickRoom(c, avoid, now, relaxed) {
   let best = null, bs = null;
   for (const [id, room] of rooms) {
     if (id === avoid || room.size >= capOf(room) || room.has(c) || (room.mode || "chat") !== (c.mode || "chat") || !!room.shadow !== !!c.shadow) continue;   // spammers only ever meet spammers   // chat rooms and game rooms never mix
-    if (settings.noRematch !== false && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
+    if ([...room].some(o => justLeft(c, o, now) || justLeft(o, c, now))) continue;
+    if (settings.noRematch !== false && !relaxed && !lonely(room, now) && [...room].some(o => met.has(o.id) || recent(o, now).has(c.id))) continue;
     if ([...room].some(o => blockedPair(c, o))) continue;
     const same = c.cc ? [...room].filter(o => o.cc === c.cc).length : 0;
     if (diverse && same >= cap && !relaxed && !lonely(room, now)) continue;
@@ -724,12 +727,17 @@ function pickRoom(c, avoid, now, relaxed) {
   }
   return best;
 }
+// how long people wait alone in a chat before someone joins them, by hour (admin)
+function noteWait(ms) { if (!(ms >= 0) || ms > 30 * 60e3) return; const d = today(); const w = (d.waits ||= { n: 0, ms: 0, h: {} }); w.n++; w.ms += ms; const k = hourOf(); const x = (w.h[k] ||= [0, 0]); x[0]++; x[1] += ms; }
 function markLonely(room, now) { if (room.size === 1) room.lonelySince ||= now; else delete room.lonelySince; }
 function placeInto(c, best, moved) {
   const now = Date.now();
   const id = best || crypto.randomBytes(6).toString("hex");
   if (!rooms.has(id)) { const r = new Set(); r.mode = c.mode || "chat"; if (c.shadow) r.shadow = true; rooms.set(id, r); }
   const room = rooms.get(id);
+  if (room.size === 1 && room.mode !== "game" && room.lonelySince) noteWait(now - room.lonelySince);   // the one waiting alone has company at last: how long they waited
+  if (c.waitFrom && room.size >= 1 && room.mode !== "game") noteWait(now - c.waitFrom);   // and the one moved in from their own empty room
+  delete c.waitFrom;
   room.add(c); c.room = id; markLonely(room, now);
   send(c, { t: "joined", you: c.id, rtop: reactTop(), room: id, members: members(room), size: capOf(room), moved: !!moved, mode: room.mode });
   if (room.mode === "game") { if (!c.gameAt) c.gameAt = now; gameSync(room, c); }
@@ -747,10 +755,11 @@ setInterval(() => {
     const c = [...room][0];
     const to = pickRoom(c, id, now, lonely(room, now));
     if (!to || rooms.get(to).size < 1) continue;
+    if (room.lonelySince) c.waitFrom = room.lonelySince;
     room.delete(c); rooms.delete(id); c.room = null;
     placeInto(c, to, true);
   }
-}, 5000);
+}, 2000);
 
 
 const AI_CATS = ["sexual", "harassment", "hate", "threat", "minor", "contact"];
@@ -1009,7 +1018,7 @@ function statsPayload() {
   return {
     now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow, ...(() => { const cr = new Set(), gr = new Set(); let cp = 0, gp = 0, out = 0;   // only people connected now, so chat + games + outside = everyone online
       for (const c of clients) { const r = c.room && rooms.get(c.room); if (!r) { out++; continue; } if (r.mode === "game") { gp++; gr.add(c.room); } else { cp++; cr.add(c.room); } }
-      return { chatRooms: cr.size, chatPeople: cp, gameRooms: gr.size, gamePeople: gp, outside: out }; })() },
+      const w = today().waits; return { chatRooms: cr.size, chatPeople: cp, gameRooms: gr.size, gamePeople: gp, outside: out, waitN: w ? w.n : 0, waitAvg: w && w.n ? Math.round(w.ms / w.n / 1000) : null }; })() },
     games: { today: d.games || null, yesterday: y.games || null },
     today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
