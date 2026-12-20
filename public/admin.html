@@ -445,7 +445,7 @@ $("#login").onsubmit=async e=>{e.preventDefault();$("#lerr").textContent="";
 $("#logout").onclick=async()=>{await fetch("/admin/api/logout");showLogin()};
 
 /* ---------- tabs ---------- */
-function show(v){document.querySelectorAll("#tabs [data-v]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));["stats","onl","cost","games","islam","settings","tr","mod","srv","rep","inb","rat"].forEach(x=>$("#v-"+x).hidden=x!==v);if(v==="islam")loadIslam().catch(()=>{});if(v==="rat")loadRatings().catch(()=>{});if(v==="cost")loadCost().catch(()=>{});if(v==="games")loadGames().catch(()=>{});clearInterval(onlTimer);if(v==="onl"){loadPeaks().catch(()=>{});onlTimer=setInterval(()=>loadPeaks().catch(()=>{}),60000)}if(v==="rep")loadReports().catch(()=>{});if(v==="inb")loadInbox().catch(()=>{});if(v==="mod")loadFlags().catch(()=>{});if(v==="srv")loadServer().catch(()=>{});if(v==="settings")founderState().catch(()=>{})}
+function show(v){document.querySelectorAll("#tabs [data-v]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));["stats","onl","cost","games","islam","settings","tr","mod","srv","rep","inb","rat"].forEach(x=>$("#v-"+x).hidden=x!==v);clearInterval(isTimer);if(v==="islam"){loadIslam().catch(()=>{});isTimer=setInterval(()=>isTick().catch(()=>{}),30000)}if(v==="rat")loadRatings().catch(()=>{});if(v==="cost")loadCost().catch(()=>{});if(v==="games")loadGames().catch(()=>{});clearInterval(onlTimer);if(v==="onl"){loadPeaks().catch(()=>{});onlTimer=setInterval(()=>loadPeaks().catch(()=>{}),60000)}if(v==="rep")loadReports().catch(()=>{});if(v==="inb")loadInbox().catch(()=>{});if(v==="mod")loadFlags().catch(()=>{});if(v==="srv")loadServer().catch(()=>{});if(v==="settings")founderState().catch(()=>{})}
 document.querySelectorAll("#tabs [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
 
 
@@ -587,7 +587,9 @@ async function loadQbank(post){const d=await api("qbank",post),KN={emoji:"🧩 �
     const bt=h("div","qfb"),off=h("button","btn",L("أوقفه")),on=h("button","btn",x.off?L("رجّعه"):L("السؤال سليم"));off.type=on.type="button";off.hidden=!!x.off;
     off.onclick=()=>loadQbank({id:x.id,act:"off"}).catch(()=>{});on.onclick=()=>loadQbank({id:x.id,act:"on"}).catch(()=>{});bt.append(on,off);r.append(bt);F.append(r)})}
 // "Ask me about Islam": numbers per language, and the texts for each
-let IS=null,isRng=7,isLang="en";
+var IS=null,isRng=7,isLang="en",isTimer=0;
+// every 30 s while the page is open: only the numbers, so texts being edited are left alone
+async function isTick(){if(document.hidden||!IS)return;const n=await api("islam");IS.days=n.days;IS.today=n.today;if(!$("#isSt").hidden)drawIslam()}
 const IS_LN={en:"English",pt:"Português",fr:"Français",tl:"Tagalog",es:"Español",ko:"한국어",zh:"中文",ja:"日本語",hi:"हिन्दी",th:"ไทย",de:"Deutsch",ru:"Русский",vi:"Tiếng Việt"};
 async function loadIslam(){IS=await api("islam");drawIslam();isForm()}
 function drawIslam(){if(!IS)return;const keys=Object.keys(IS.days).sort(),last=keys.slice(-isRng),prev=keys.slice(-isRng*2,-isRng);
