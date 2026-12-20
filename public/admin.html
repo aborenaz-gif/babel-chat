@@ -434,7 +434,7 @@ const RSN={sexual:["محتوى جنسي","Sexual content"],harassment:["تحرش
 const TOP={report:["بلاغ","Report"],privacy:["الخصوصية / حذف بيانات","Privacy / deletion"],minor:["قاصر في الموقع","Minor on the site"],question:["سؤال أو اقتراح","Question"],other:["أخرى","Other"]};
 const pick=(m,k)=>(m[k]||[k,k])[window.ADM_LANG==="en"?1:0];
 const when=at=>new Date(at).toLocaleString(window.ADM_LANG==="en"?"en-GB":"ar-SA-u-nu-latn",{timeZone:"Asia/Riyadh",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
-const flagEl=cc=>{const s=h("span");if(cc){const i=document.createElement("img");i.src="/flags/"+cc+".svg";i.alt="";i.className="fl";i.style.cssText="width:18px;height:13px;border-radius:2px;vertical-align:-2px;margin-inline-end:4px";s.append(i,shortCountry(cc,window.ADM_LANG==="en"?"en":"ar"))}return s};
+const flagEl=cc=>{const s=h("span");if(cc){const i=document.createElement("img");i.src="/flags/"+cc+".svg"+(cc==="ir"?"?v=2":"");i.alt="";i.className="fl";i.style.cssText="width:18px;height:13px;border-radius:2px;vertical-align:-2px;margin-inline-end:4px";s.append(i,shortCountry(cc,window.ADM_LANG==="en"?"en":"ar"))}return s};
 async function act(path,o){await fetch("/admin/api/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)})}
 async function loadReports(){const r=await api("reports");$("#repCnt").textContent=r.open||"";const L0=$("#repList");L0.textContent="";
   if(!r.items.length){L0.append(h("div","empty",L("ما فيه بلاغات")));return}
