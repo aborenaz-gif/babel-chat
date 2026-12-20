@@ -1201,13 +1201,22 @@ async function admin(req, res, p) {
 }
 
 // "Ask me about Islam": a button over the composer, only for these five languages, each with its own eDialogue page
-const ISLAM_URL = { en: "https://edialogue.org/", pt: "https://edialogue.org/pt/", fr: "https://edialogue.org/fr/", tl: "https://edialogue.org/ph/", es: "https://edialogue.org/es/" };
+const ISLAM_URL = { en: "https://edialogue.org/", pt: "https://edialogue.org/pt/", fr: "https://edialogue.org/fr/", tl: "https://edialogue.org/ph/", es: "https://edialogue.org/es/",
+  ko: "https://theislam.chat/ko", zh: "https://theislam.chat/zh", ja: "https://theislam.chat/ja", hi: "https://theislam.chat/hi", th: "https://theislam.chat/th", de: "https://theislam.chat/de", ru: "https://theislam.chat/ru", vi: "https://theislam.chat/vi" };   // eDialogue: volunteers; TheIslam.chat (Osoul): an AI chat with a button to talk to a person
 const ISLAM_DEF = {
   en: { btn: "Ask me about Islam", cta: "Start a chat", msg: "Curious about Islam? Volunteers at eDialogue are happy to answer any question you have, kindly and privately. Free, no sign-up needed." },
   pt: { btn: "Pergunte-me sobre o Islã", cta: "Iniciar conversa", msg: "Tem curiosidade sobre o Islã? Os voluntários da eDialogue respondem às suas perguntas com gentileza e privacidade. Grátis, sem cadastro." },
   fr: { btn: "Posez-moi vos questions sur l'islam", cta: "Commencer la discussion", msg: "Curieux de découvrir l'islam ? Les bénévoles d'eDialogue répondent à toutes vos questions, avec bienveillance et en toute confidentialité. Gratuit, sans inscription." },
   tl: { btn: "Magtanong tungkol sa Islam", cta: "Magsimula ng chat", msg: "Gusto mo bang malaman ang tungkol sa Islam? Ang mga volunteer ng eDialogue ay masayang sasagot sa iyong mga tanong, nang magalang at pribado. Libre, walang sign-up." },
   es: { btn: "Pregúntame sobre el Islam", cta: "Iniciar chat", msg: "¿Tienes curiosidad por el Islam? Los voluntarios de eDialogue responden tus preguntas con amabilidad y en privado. Gratis, sin registro." },
+  ko: { btn: "이슬람에 대해 물어보세요", cta: "대화 시작", msg: "이슬람이 궁금하신가요? TheIslam.chat에서 어떤 질문이든 편하게 물어보세요. 원하시면 상담원과 직접 대화할 수도 있어요. 무료입니다." },
+  zh: { btn: "了解伊斯兰教，问我吧", cta: "开始对话", msg: "对伊斯兰教感到好奇吗？在 TheIslam.chat 上，你可以随意提出任何问题，也可以选择与真人顾问交谈。完全免费。" },
+  ja: { btn: "イスラームについて聞いてみる", cta: "チャットを始める", msg: "イスラームに興味がありますか？TheIslam.chatでは、どんな質問でも気軽に聞くことができ、担当者と直接話すこともできます。無料です。" },
+  hi: { btn: "इस्लाम के बारे में पूछें", cta: "बातचीत शुरू करें", msg: "इस्लाम के बारे में जानना चाहते हैं? TheIslam.chat पर आप कोई भी सवाल बेझिझक पूछ सकते हैं, और चाहें तो किसी व्यक्ति से सीधे बात भी कर सकते हैं। यह मुफ़्त है।" },
+  th: { btn: "ถามเกี่ยวกับอิสลาม", cta: "เริ่มแชท", msg: "สนใจเรื่องอิสลามไหม? ที่ TheIslam.chat คุณถามได้ทุกคำถาม และยังคุยกับเจ้าหน้าที่ได้โดยตรงด้วย ฟรี" },
+  de: { btn: "Frag mich zum Islam", cta: "Chat starten", msg: "Neugierig auf den Islam? Auf TheIslam.chat kannst du jede Frage stellen und bei Bedarf auch direkt mit einem Menschen sprechen. Kostenlos." },
+  ru: { btn: "Спросите меня об исламе", cta: "Начать чат", msg: "Интересуетесь исламом? На TheIslam.chat можно задать любой вопрос, а при желании поговорить с живым консультантом. Бесплатно." },
+  vi: { btn: "Hỏi về Hồi giáo", cta: "Bắt đầu trò chuyện", msg: "Bạn tò mò về Hồi giáo? Trên TheIslam.chat, bạn có thể hỏi bất kỳ câu hỏi nào và cũng có thể nói chuyện trực tiếp với nhân viên. Miễn phí." },
 };
 const islamCfg = () => { const x = settings.islam || {}, t = {}; for (const k in ISLAM_URL) t[k] = { ...ISLAM_DEF[k], ...((x.langs || {})[k] || {}), url: ISLAM_URL[k] }; return { on: x.on !== false, langs: t }; };
 function onIslam(c, ev) {
