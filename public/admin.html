@@ -591,6 +591,7 @@ async function loadQbank(post){const d=await api("qbank",post),KN={emoji:"🧩 �
 var IS=null,isRng=7,isLang="en",isTimer=0;
 // every 30 s while the page is open: only the numbers, so texts being edited are left alone
 async function isTick(){if(document.hidden||!IS)return;const n=await api("islam");IS.days=n.days;IS.srcs=n.srcs;IS.today=n.today;if(!$("#isSt").hidden)drawIslam()}
+const IS_CC={en:"us",pt:"br",fr:"fr",tl:"ph",es:"mx",ko:"kr",zh:"cn",ja:"jp",hi:"in",th:"th",de:"de",ru:"ru",vi:"vn"};
 const IS_LN={en:"English",pt:"Portuguese",fr:"French",tl:"Tagalog",es:"Spanish",ko:"Korean",zh:"Chinese",ja:"Japanese",hi:"Hindi",th:"Thai",de:"German",ru:"Russian",vi:"Vietnamese"};
 async function loadIslam(){IS=await api("islam");drawIslam();isForm()}
 function drawIslam(){if(!IS)return;const keys=Object.keys(IS.days).sort(),last=keys.slice(-isRng),prev=keys.slice(-isRng*2,-isRng);
@@ -606,7 +607,7 @@ function drawIslam(){if(!IS)return;const keys=Object.keys(IS.days).sort(),last=k
   const T=$("#isTbl");T.textContent="";const tb=h("table","istb");const hr=h("tr");[L("اللغة"),L("شافوا"),L("ضغطوا الزر"),L("ضغطوا الرابط"),L("التحويل")].forEach(x=>hr.append(h("th",null,x)));tb.append(hr);
   {const S2=$("#isSrcT");S2.textContent="";const t2=h("table","istb"),h2=h("tr");[L("المكان"),L("ضغطوا الزر"),L("ضغطوا الرابط"),L("التحويل")].forEach(x=>h2.append(h("th",null,x)));t2.append(h2);
    [["strip","الشريط فوق"],["card","البطاقة وسط المحادثة"]].forEach(([k,n])=>{const o2=last.reduce((a,d)=>a+(((IS.srcs||{})[d]||{})[k]||{}).o||0,0),c2=last.reduce((a,d)=>a+(((IS.srcs||{})[d]||{})[k]||{}).c||0,0);const r=h("tr");[L(n),num(o2),num(c2),pct(c2,o2)+"%"].forEach(x=>r.append(h("td",null,x)));t2.append(r)});S2.append(t2)}
-  Object.keys(IS_LN).map(l=>[l,tot(last,"s",l),tot(last,"o",l),tot(last,"c",l)]).sort((a,b)=>b[2]-a[2]).forEach(([l,s2,o2,c2])=>{const r=h("tr");[IS_LN[l],num(s2),num(o2),num(c2),pct(c2,o2)+"%"].forEach(x=>r.append(h("td",null,x)));tb.append(r)});T.append(tb)}
+  Object.keys(IS_LN).map(l=>[l,tot(last,"s",l),tot(last,"o",l),tot(last,"c",l)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).forEach(([l,s2,o2,c2])=>{const r=h("tr"),c0=h("td"),fi=document.createElement("img");fi.className="fl";fi.alt="";fi.src="/flags/"+IS_CC[l]+".svg";c0.append(fi," ",IS_LN[l]);r.append(c0);[num(s2),num(o2),num(c2),pct(c2,o2)+"%"].forEach(x=>r.append(h("td",null,x)));tb.append(r)});T.append(tb)}
 function isForm(){if(!IS)return;$("#isOn").checked=IS.on;const S=$("#isLangs");S.textContent="";Object.keys(IS_LN).forEach(l=>{const b=h("button",null,IS_LN[l]);b.type="button";b.setAttribute("aria-selected",l===isLang);b.onclick=()=>{isKeep();isLang=l;isForm()};S.append(b)});
   const t=IS.langs[isLang];$("#isBtn").value=t.btn;$("#isMsg").value=t.msg;$("#isCtaTx").value=t.cta;$("#isUrl").value=t.url}
 function isKeep(){if(!IS)return;const t=IS.langs[isLang];t.btn=$("#isBtn").value;t.msg=$("#isMsg").value;t.cta=$("#isCtaTx").value}
