@@ -1131,8 +1131,8 @@ async function admin(req, res, p) {
   }
   if (p === "/admin/api/settings" && req.method === "GET") return json(res, 200, publicSettings());
   if (p === "/admin/api/islam" && req.method === "GET") {   // the "Ask me about Islam" page: its texts and 30 days of seen / opened / clicked per language
-    const days = {}; for (let i = 0; i < 30; i++) { const k = dayKey(Date.now() - i * 864e5); days[k] = (stats.days[k] || {}).islam || {}; }
-    return json(res, 200, { ...islamCfg(), today: dayKey(), days });
+    const days = {}, srcs = {}; for (let i = 0; i < 30; i++) { const k = dayKey(Date.now() - i * 864e5), d = stats.days[k] || {}; days[k] = d.islam || {}; srcs[k] = d.islamSrc || {}; }
+    return json(res, 200, { ...islamCfg(), today: dayKey(), days, srcs });
   }
   if (p === "/admin/api/islam" && req.method === "POST") {
     const b = await body(req).catch(() => null); if (!b) return json(res, 400, { error: "bad_json" });
@@ -1219,10 +1219,11 @@ const ISLAM_DEF = {
   vi: { btn: "Hỏi về Hồi giáo", cta: "Bắt đầu trò chuyện", msg: "Bạn tò mò về Hồi giáo? Trên TheIslam.chat, bạn có thể hỏi bất kỳ câu hỏi nào và cũng có thể nói chuyện trực tiếp với nhân viên. Miễn phí." },
 };
 const islamCfg = () => { const x = settings.islam || {}, t = {}; for (const k in ISLAM_URL) t[k] = { ...ISLAM_DEF[k], ...((x.langs || {})[k] || {}), url: ISLAM_URL[k] }; return { on: x.on !== false, langs: t }; };
-function onIslam(c, ev) {
+function onIslam(c, ev, src) {
   if (!ISLAM_URL[c.lang] || !["seen", "open", "click"].includes(ev)) return;
   const n = (c.isN ||= { seen: 0, open: 0, click: 0 }); if (n[ev] >= (ev === "seen" ? 1 : 10)) return; n[ev]++;   // one "seen" per visit, and no stuffing the counts
   const d = today(), x = ((d.islam ||= {})[c.lang] ||= { s: 0, o: 0, c: 0 }); x[ev === "seen" ? "s" : ev === "open" ? "o" : "c"]++;
+  if (ev !== "seen" && ["strip", "card"].includes(src)) { const p = ((d.islamSrc ||= {})[src] ||= { o: 0, c: 0 }); p[ev === "open" ? "o" : "c"]++; }   // which spot people tap: the strip at the top or the card in the chat
 }
 const clientConfig = () => { const i = islamCfg(); return { languages: settings.languages, maxLen: settings.maxLen, roomSize: settings.roomSize, notice: settings.notice, open: settings.open, islam: i.on ? i.langs : null }; };
 
@@ -1391,7 +1392,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
     else if (m.t === "gemo" && GEMO.includes(m.e)) onGemo(c, m.e);
     else if (m.t === "topic" && typeof m.id === "string" && m.id.length < 12) onTopic(c, m.id);
-    else if (m.t === "islam" && typeof m.ev === "string") onIslam(c, m.ev);
+    else if (m.t === "islam" && typeof m.ev === "string") onIslam(c, m.ev, m.src);
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);

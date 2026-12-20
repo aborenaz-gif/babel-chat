@@ -411,11 +411,20 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 #field #send{display:none}
 #field.typed #send{display:flex}#field.typed #tbulb{display:none}
 .gamemode #field{display:none!important}
-#isRow{position:relative;height:0;z-index:3}
-#askIs{position:absolute;bottom:8px;inset-inline-end:12px;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;font-weight:700;color:#11734f;background:#e8faf2;border:1px solid #9fe3c4;border-radius:999px;padding:6px 12px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.08);animation:isGlow 2.6s ease-in-out infinite;max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-theme="dark"] #askIs{color:#7ef0bd;background:#123327;border-color:rgba(46,204,143,.5)}
-@keyframes isGlow{0%,100%{box-shadow:0 2px 10px rgba(0,0,0,.08),0 0 0 0 rgba(46,204,143,0)}50%{box-shadow:0 2px 10px rgba(0,0,0,.08),0 0 0 5px rgba(46,204,143,.18)}}
-#tsheet.open~#isRow,.gamemode #isRow{display:none}
+#isStrip{box-shadow:none!important;border-radius:0!important;min-height:0!important;height:auto!important;display:flex;align-items:center;gap:9px;width:100%;font:inherit;text-align:start;padding:8px 12px;background:linear-gradient(90deg,#e8faf2,#f2fcf7);border:0;border-bottom:1px solid #c6eedc;cursor:pointer;color:#11734f}
+#isStrip[hidden],.gamemode #isStrip{display:none!important}
+[data-theme="dark"] #isStrip{background:linear-gradient(90deg,#123327,#16291f);border-bottom-color:rgba(46,204,143,.35);color:#7ef0bd}
+#isStrip .ic{font-size:18px}#isStrip .tx{flex:1;min-width:0;line-height:1.3}#isStrip b{display:block;font-size:13px}
+#isStrip small{display:block;font-size:11.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#isStrip .isgo{flex:none;font-size:12px;font-weight:800;color:#062b1d;background:#2ecc8f;border-radius:999px;padding:5px 11px;white-space:nowrap}
+.iscard{align-self:center;width:min(92%,420px);margin:6px auto;background:var(--card);border:1px solid #9fe3c4;border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;position:relative;box-shadow:0 3px 14px rgba(46,204,143,.15);cursor:pointer;animation:isPop .4s cubic-bezier(.2,1.4,.4,1)}
+@keyframes isPop{from{transform:scale(.85);opacity:0}}
+.iscard .ic{width:38px;height:38px;border-radius:11px;background:#e8faf2;display:grid;place-items:center;font-size:20px;flex:none}
+[data-theme="dark"] .iscard .ic{background:#123327}
+.iscard .tx{flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:var(--ink)}.iscard .tx b{display:block;font-size:13.5px;color:#1a8a60}
+[data-theme="dark"] .iscard .tx b{color:#7ef0bd}
+.iscard .isgo{flex:none;font:inherit;font-size:12px!important;font-weight:800;background:#2ecc8f!important;color:#062b1d!important;border:0!important;border-radius:999px!important;padding:7px 12px!important;cursor:pointer;box-shadow:none!important;min-height:0!important;height:auto!important;width:auto!important;white-space:nowrap;line-height:1.2;transform:none!important}
+.iscard .x{box-shadow:none!important;min-height:0!important;width:auto!important;height:auto!important;position:absolute;top:3px;inset-inline-end:7px;font-size:12px;color:var(--mut);cursor:pointer;background:none;border:0;padding:2px}
 #isDim{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:20}
 #isSheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:var(--card);color:var(--ink);border-radius:22px 22px 0 0;padding:20px 18px 18px;box-shadow:0 -6px 30px rgba(0,0,0,.18);animation:isUp .28s cubic-bezier(.2,.9,.3,1)}
 @keyframes isUp{from{transform:translateY(100%)}}
@@ -431,6 +440,7 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
   <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="gexitBtn" hidden></button><div class="more"><button type="button" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><div class="menu" id="moreMenu" role="menu" hidden><button type="button" role="menuitem" id="gexitMi" hidden><span id="gexitTx"></span></button><button type="button" role="menuitem" id="gameBtn"><span aria-hidden="true">🎲</span><span id="gameTx"></span></button><button type="button" role="menuitem" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span id="shareTx"></span></button><button type="button" role="menuitem" id="repBtn" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="repTx"></span></button></div></div></div>
   <div id="gexit" hidden><div><b id="gxQ"></b><span id="gxS"></span></div><button type="button" id="gxGo"></button><button type="button" id="gxStay"></button></div>
   <div id="gpromo" hidden></div>
+  <button type="button" id="isStrip" hidden><span class="ic" aria-hidden="true">🕌</span><span class="tx"><b id="isStT"></b><small id="isStS" dir="auto"></small></span><span class="isgo" id="isStGo"></span></button>
   <div id="gvs" hidden></div>
   <div id="stage" hidden></div>
   <div id="feed" aria-live="polite"></div>
@@ -439,7 +449,6 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
   <div id="muteBox" hidden><div class="mring"><svg width="42" height="42" viewBox="0 0 42 42"><circle cx="21" cy="21" r="18" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="4"/><circle id="muteArc" cx="21" cy="21" r="18" fill="none" stroke="#ff6b6b" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1"/></svg><b id="muteSec">60</b></div><div><b id="muteT1"></b><span id="muteT2"></span></div></div>
   <div id="muteDone" hidden></div>
   <div id="tsheet"><div class="in"></div></div>
-  <div id="isRow"><button type="button" id="askIs" hidden><span aria-hidden="true">🕌</span><span id="askIsTx"></span></button></div>
   <div id="isDim" hidden></div>
   <div id="isSheet" role="dialog" aria-modal="true" aria-labelledby="isT" hidden><button type="button" id="isX" aria-label="Close">✕</button><div class="hd"><span class="ic" aria-hidden="true">🕌</span><b id="isT"></b></div><p id="isP" dir="auto"></p><a id="isCta" target="_blank" rel="noopener"></a><div id="isSrc" dir="ltr"></div></div>
   <form class="bar" id="bar">
@@ -703,9 +712,15 @@ function saveSess(){clearTimeout(saveT);saveT=setTimeout(()=>{try{if(inRoom&&me&
 function loadSess(){try{const s=JSON.parse(sessionStorage.getItem("sa.sess")||"null");if(!s||Date.now()-s.at>85000)return null;return s}catch(e){return null}}
 function seat(id){if(!seats.has(id))seats.set(id,seats.size);return seats.get(id)}
 // "Ask me about Islam": shown in a chat for the five languages that have an eDialogue page
-let isSent={};
-function isUpd(){const b=$("#askIs"),t=cfg.islam&&cfg.islam[lang],ok=!!(t&&myRoom&&gmode!=="game"&&!$("#chat").hidden);b.hidden=!ok;if(!ok){isClose();return}$("#askIsTx").textContent=t.btn;if(!isSent[lang]&&ws&&ws.readyState===1){isSent[lang]=1;out({t:"islam",ev:"seen"})}}
-function isOpen(){const t=cfg.islam&&cfg.islam[lang];if(!t)return;$("#isT").textContent=t.btn;$("#isP").textContent=t.msg;const a=$("#isCta");a.textContent=t.cta+" ↗";a.href=t.url;$("#isSrc").textContent=t.url.replace(/^https:\/\//,"");$("#isDim").hidden=false;$("#isSheet").hidden=false;out({t:"islam",ev:"open"})}
+let isSent={},isSrc="strip",isC={n:0,shown:0,closed:false,next:10};
+const isLead=t=>{const m=String(t.msg).match(/^[^.?!？。！]+[.?!？。！]?/);return m?m[0]:t.msg};   // the intro's first sentence, for the strip and the card
+function isUpd(){const b=$("#isStrip"),t=cfg.islam&&cfg.islam[lang],ok=!!(t&&myRoom&&gmode!=="game"&&!$("#chat").hidden);b.hidden=!ok;if(!ok){isClose();return}$("#isStT").textContent=t.btn;$("#isStS").textContent=isLead(t);$("#isStGo").textContent=t.cta;if(!isSent[lang]&&ws&&ws.readyState===1){isSent[lang]=1;out({t:"islam",ev:"seen"})}}
+// a card in the conversation now and then: after 10 messages, then every 25, at most 3 times a room, never again once closed
+function isTick(){const t=cfg.islam&&cfg.islam[lang];if(!t||gmode==="game"||isC.closed||isC.shown>=3)return;isC.n++;if(isC.n>=isC.next){isC.shown++;isC.next=isC.n+25;feed.push({k:"is"})}}
+function isCard(f){const t=cfg.islam&&cfg.islam[lang];if(!t||isC.closed)return;const c=h("div","iscard"),x=h("button","x","✕"),go=h("button","isgo",t.cta);x.type=go.type="button";x.setAttribute("aria-label","Close");
+  const tx=h("span","tx");tx.append(h("b",null,t.btn),isLead(t));tx.dir="auto";c.append(x,h("span","ic","🕌"),tx,go);
+  x.onclick=e=>{e.stopPropagation();isC.closed=true;feed=feed.filter(m=>m.k!=="is");render()};c.onclick=()=>isOpen("card");f.append(c)}
+function isOpen(src){const t=cfg.islam&&cfg.islam[lang];if(!t)return;isSrc=src==="card"?"card":"strip";$("#isT").textContent=t.btn;$("#isP").textContent=t.msg;const a=$("#isCta");a.textContent=t.cta+" ↗";a.href=t.url;$("#isSrc").textContent=t.url.replace(/^https:\/\//,"");$("#isDim").hidden=false;$("#isSheet").hidden=false;out({t:"islam",ev:"open",src:isSrc})}
 function isClose(){$("#isDim").hidden=true;$("#isSheet").hidden=true}
 function setCfg(d){if("islam" in d)cfg.islam=d.islam;["languages","maxLen","notice","open","roomSize"].forEach(k=>{if(d[k]!==undefined)cfg[k]=d[k]});if(!cfg.languages.includes(lang))lang=cfg.languages[0];applyUI()}
 function on(d){
@@ -720,7 +735,7 @@ function on(d){
   if(d.t==="joined"&&d.resumed){restarting=false;const quiet=feed.length&&feed[feed.length-1].k==="s"&&feed[feed.length-1].key==="off";me=d.you;myRoom=d.room;mem=d.members;mem.forEach(m=>seat(m.id));if(quiet)feed.pop();else if(!d.silent)feed.push({k:"s",key:"back"});
     const items=feed.filter(m=>m.k==="m"&&m.from!==me&&m.lang!==lang&&(!tr.get(m.id)||tr.get(m.id).s==="busy")).slice(-20).map(m=>({id:m.id,text:m.text,from:m.lang}));
     if(items.length){items.forEach(i=>tr.set(i.id,{s:"busy"}));out({t:"retr",items})}}
-  else if(d.t==="joined"){clearReply();votes.clear();if(Array.isArray(d.rtop)&&d.rtop.length===2)RTOP=d.rtop;restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",key:pendNote,ok:1});pendNote=""}if(d.mode&&d.mode!==gmode)setMode(d.mode);if(gmode==="game"){feed.push({k:"s",text:x.gHi})}else{feed.push({k:"s",key:"joined"});feed.push({k:"s",key:"msn",msn:1});if(mem.length<2){feed.push({k:"s",key:"alone"});const r=myRoom;setTimeout(()=>{if(gmode==="chat"&&myRoom===r&&mem.length<2&&!feed.some(f=>f.k==="n")){feed.push({k:"n",kind:"wait"});render()}},8000)}}}
+  else if(d.t==="joined"){clearReply();votes.clear();isC={n:0,shown:0,closed:false,next:10};if(Array.isArray(d.rtop)&&d.rtop.length===2)RTOP=d.rtop;restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",key:pendNote,ok:1});pendNote=""}if(d.mode&&d.mode!==gmode)setMode(d.mode);if(gmode==="game"){feed.push({k:"s",text:x.gHi})}else{feed.push({k:"s",key:"joined"});feed.push({k:"s",key:"msn",msn:1});if(mem.length<2){feed.push({k:"s",key:"alone"});const r=myRoom;setTimeout(()=>{if(gmode==="chat"&&myRoom===r&&mem.length<2&&!feed.some(f=>f.k==="n")){feed.push({k:"n",kind:"wait"});render()}},8000)}}}
   else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",key:"came",lang:w&&w.lang,cc:w&&w.cc})}
   else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",key:"left",lang:w&&w.lang,cc:w&&w.cc});if(gmode==="chat"&&mem.length<2&&feed.some(f=>f.k==="m"&&f.from!==me)&&!feed.some(f=>f.k==="n"&&f.kind==="empty")){const r=myRoom;setTimeout(()=>{if(myRoom===r&&mem.length<2){feed.push({k:"n",kind:"empty"});render()}},1500)}}
   else if(d.t==="ground"){gSeenAdd(d.item);G={meta:d.q,w:d.w||[],n:d.n,kind:d.kind,item:d.item,order:d.order,ends:Date.now()+d.left,dur:d.dur||20000,gi:d.gi||0,of:d.of||5,voted:d.voted||[],mine:d.mine,scores:d.scores||{},res:null};drawStage();render();return}
@@ -730,7 +745,7 @@ function on(d){
   else if(d.t==="gemo"){gFly(d.from,d.e);return}
   else if(d.t==="gwait"){G={wait:true,soon:!!d.soon,next:d.soon?Date.now()+(d.next||0):0,scores:d.scores||{}};drawStage();return}
   else if(d.t==="reacts"){const o=votes.get(d.id)||{mine:""};votes.set(d.id,{r:d.r||{},mine:"mine" in d?d.mine:o.mine})}
-  else if(d.t==="msg"){if(hid.has(d.from))return;quietReset();feed.push({k:"m",...d});if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
+  else if(d.t==="msg"){if(hid.has(d.from))return;quietReset();feed.push({k:"m",...d});isTick();if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
   else if(d.t==="slow"){feed.push({k:"s",key:"slow"})}
   else if(d.t==="muted"){startMute(d.until)}
@@ -821,6 +836,7 @@ function render(){isUpd();if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(re
   const alone=gmode==="chat"&&!mem.some(m=>m.id!==me)&&!feed.some(m=>m.k!=="s"&&m.k!=="n");
   feed.forEach(m=>{
     if(m.k==="n"&&alone&&m.kind==="wait")return;
+    if(m.k==="is"){isCard(f);return}
     if(m.k==="n"){const x=t(),c=h("div","nudge"),b=h("b",null,m.kind==="wait"?x.nWaitT:x.nEmptyT),p=h("p",null,m.kind==="wait"?x.nWaitS:x.nEmptyS),row=h("div","row");
       const y=h("button","y",m.kind==="wait"?x.nPlay:x.nGame);y.type="button";y.onclick=()=>enterRoom("game",m.kind);
       const n=h("button",null,m.kind==="wait"?x.nKeep:x.nChat);n.type="button";n.onclick=()=>{if(m.kind==="wait"){feed=feed.filter(f=>f!==m);render()}else{skipReset();mem=[];feed=[];render();out({t:"join",lang,skip:true,mode:"chat"})}};
@@ -934,7 +950,7 @@ async function tpFill(){const inn=$("#tsheet .in"),x=t(),L=await tpLoad();let po
   const four=pool.sort(()=>Math.random()-.5).slice(0,4);four.forEach(q=>tpSeen.add(q.id));inn.textContent="";
   const hd=h("div","h",x.tpPick),sh=h("button",null,"🔀 "+x.tpMore);sh.type="button";sh.onclick=tpFill;hd.append(sh);inn.append(hd);
   four.forEach(q=>{const b=h("button","opt",q.e+" "+q.t);b.type="button";b.dir="auto";b.onclick=()=>{out({t:"topic",id:q.id});tpClose()};inn.append(b)})}
-$("#askIs").onclick=isOpen;$("#isDim").onclick=isClose;$("#isX").onclick=isClose;$("#isCta").onclick=()=>{out({t:"islam",ev:"click"});setTimeout(isClose,300)};
+$("#isStrip").onclick=()=>isOpen("strip");$("#isDim").onclick=isClose;$("#isX").onclick=isClose;$("#isCta").onclick=()=>{out({t:"islam",ev:"click",src:isSrc});setTimeout(isClose,300)};
 $("#tbulb").onclick=async()=>{const b=$("#tbulb");clearTimeout(quietT);unlight();try{localStorage.setItem("sa.tbulb","1")}catch(e){}b.classList.remove("hint");
   if($("#tsheet").classList.contains("open")){tpClose();return}await tpFill();$("#tsheet").classList.add("open");b.classList.add("on");b.setAttribute("aria-expanded","true")};
 try{if(!localStorage.getItem("sa.tbulb"))$("#tbulb").classList.add("hint")}catch(e){}
