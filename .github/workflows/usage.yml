@@ -14,10 +14,4 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           command_timeout: 10m
           script: |
-            L=$(pm2 jlist | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{console.log(JSON.parse(d).find(x=>x.name==="babel").pm2_env.pm_err_log_path)})')
-            a=$(wc -l < $L); t0=$(node -e 'const s=require("/opt/babel/data/stats.json"),k=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);console.log((s.days[k]||{}).tr||0)')
-            sleep 240
-            b=$(wc -l < $L); t1=$(node -e 'const s=require("/opt/babel/data/stats.json"),k=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);console.log((s.days[k]||{}).tr||0)')
-            echo " out: translations in 4 min: $((t1-t0))"
-            tail -n $((b-a)) $L | grep -c '^combo_format' | sed 's/^/ out: format errors in 4 min: /'
-            tail -n $((b-a)) $L | grep '^combo_format' | head -4 | cut -c1-160 | sed 's/^/ out: /'
+            echo Y29uc3Qgcz1yZXF1aXJlKCIvb3B0L2JhYmVsL2RhdGEvc3RhdHMuanNvbiIpO2NvbnN0IGtzPU9iamVjdC5rZXlzKHMuZGF5cykuc29ydCgpLnNsaWNlKC0xNCk7Y29uc3QgdD17fTtsZXQgYWxsPTA7CmZvcihjb25zdCBrIG9mIGtzKWZvcihjb25zdFtsLG5db2YgT2JqZWN0LmVudHJpZXMocy5kYXlzW2tdLmxhbmdzfHx7fSkpe3RbbF09KHRbbF18fDApK247YWxsKz1ufQpjb25zb2xlLmxvZygiIG91dDogZGF5cyAiK2tzWzBdKyIuLiIra3MuYXQoLTEpKyIgdG90YWwgIithbGwpOwpmb3IoY29uc3RbbCxuXW9mIE9iamVjdC5lbnRyaWVzKHQpLnNvcnQoKGEsYik9PmJbMV0tYVsxXSkpY29uc29sZS5sb2coIiBvdXQ6ICIrbCsiICIrbisiICIrTWF0aC5yb3VuZChuL2FsbCoxMDAwKS8xMCsiJSIpOwo= | base64 -d > /tmp/lg.js && cd /opt/babel && node /tmp/lg.js
