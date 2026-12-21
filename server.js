@@ -1149,8 +1149,8 @@ async function admin(req, res, p) {
     return json(res, 200, { now: { b: now, unknown: unk.n, avg: n ? Math.round(sum / n * 10) / 10 : null }, today: { b: d.ten || Array(7).fill(0), avg: d.tenN ? Math.round(d.tenSum / d.tenN * 10) / 10 : null }, ret });
   }
   if (p === "/admin/api/islam" && req.method === "GET") {   // the "Ask me about Islam" page: its texts and 30 days of seen / opened / clicked per language
-    const days = {}, srcs = {}; for (let i = 0; i < 30; i++) { const k = dayKey(Date.now() - i * 864e5), d = stats.days[k] || {}; days[k] = d.islam || {}; srcs[k] = d.islamSrc || {}; }
-    return json(res, 200, { ...islamCfg(), today: dayKey(), days, srcs });
+    const days = {}, srcs = {}, hours = {}; for (let i = 0; i < 60; i++) { const k = dayKey(Date.now() - i * 864e5), d = stats.days[k] || {}; days[k] = d.islam || {}; srcs[k] = d.islamSrc || {}; if (d.islamH) hours[k] = d.islamH; }
+    return json(res, 200, { ...islamCfg(), today: dayKey(), hour: hourOf(), days, srcs, hours });
   }
   if (p === "/admin/api/islam" && req.method === "POST") {
     const b = await body(req).catch(() => null); if (!b) return json(res, 400, { error: "bad_json" });
@@ -1241,6 +1241,7 @@ function onIslam(c, ev, src) {
   if (!ISLAM_URL[c.lang] || !["seen", "open", "click"].includes(ev)) return;
   const n = (c.isN ||= { seen: 0, open: 0, click: 0 }); if (n[ev] >= (ev === "seen" ? 1 : 10)) return; n[ev]++;   // one "seen" per visit, and no stuffing the counts
   const d = today(), x = ((d.islam ||= {})[c.lang] ||= { s: 0, o: 0, c: 0 }); x[ev === "seen" ? "s" : ev === "open" ? "o" : "c"]++;
+  if (ev !== "seen") { const hh = (d.islamH ||= { o: Array(24).fill(0), c: Array(24).fill(0) }); hh[ev === "open" ? "o" : "c"][hourOf()]++; }   // per hour, for the hourly chart
   if (ev !== "seen" && ["strip", "card"].includes(src)) { const p = ((d.islamSrc ||= {})[src] ||= { o: 0, c: 0 }); p[ev === "open" ? "o" : "c"]++; }   // which spot people tap: the strip at the top or the card in the chat
 }
 const clientConfig = () => { const i = islamCfg(); return { languages: settings.languages, maxLen: settings.maxLen, roomSize: settings.roomSize, notice: settings.notice, open: settings.open, islam: i.on ? i.langs : null }; };
