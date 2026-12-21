@@ -1130,6 +1130,14 @@ async function admin(req, res, p) {
     return json(res, 200, { today: d.flags || {}, kicksToday: d.kicks || 0, bannedNow, kickedStored, total: flags.length, days: FLAG_DAYS, items });
   }
   if (p === "/admin/api/settings" && req.method === "GET") return json(res, 200, publicSettings());
+  if (p === "/admin/api/tenure") {   // how long people have been with us: now, today, and day 1 / 7 / 30 retention per first-visit day
+    const now = Array(7).fill(0), unk = { n: 0 }; let sum = 0, n = 0;
+    for (const c of clients) { if (c.fd === undefined) { unk.n++; continue; } const t = tenure(c.fd); now[tenBucket(t)]++; if (t >= 0) { sum += t; n++; } }
+    const d = today(), ret = [];
+    for (let i = 0; i < 60; i++) { const k = dayKey(Date.now() - i * 864e5), x = stats.days[k]; if (!x || !x.new) continue; const r = x.retD || {};
+      ret.push({ day: k, n: x.new, d1: i >= 1 ? r[1] || 0 : null, d7: i >= 7 ? r[7] || 0 : null, d30: i >= 30 ? r[30] || 0 : null }); }
+    return json(res, 200, { now: { b: now, unknown: unk.n, avg: n ? Math.round(sum / n * 10) / 10 : null }, today: { b: d.ten || Array(7).fill(0), avg: d.tenN ? Math.round(d.tenSum / d.tenN * 10) / 10 : null }, ret });
+  }
   if (p === "/admin/api/islam" && req.method === "GET") {   // the "Ask me about Islam" page: its texts and 30 days of seen / opened / clicked per language
     const days = {}, srcs = {}; for (let i = 0; i < 30; i++) { const k = dayKey(Date.now() - i * 864e5), d = stats.days[k] || {}; days[k] = d.islam || {}; srcs[k] = d.islamSrc || {}; }
     return json(res, 200, { ...islamCfg(), today: dayKey(), days, srcs });
@@ -1330,11 +1338,18 @@ const RIVAL = /strangers|omegle|ometv|chatroulette|emeraldchat/i;
 let nrDay = "", nrSeen = new Set();
 function noteNew(c, fd) {
   if (typeof fd !== "string" || !/^(old|\d{4}-\d{2}-\d{2})$/.test(fd) || !c.vid) return;
-  const k = dayKey(); c.ret = fd === "old" || fd < k;
+  const k = dayKey(); c.ret = fd === "old" || fd < k; c.fd = fd !== "old" && fd > k ? k : fd;
   if (nrDay !== k) { nrDay = k; nrSeen = new Set((today().nrV || [])); for (const x in stats.days) if (x !== k) delete stats.days[x].nrV; }   // only today's list is kept
   if (nrSeen.has(c.vid)) return; nrSeen.add(c.vid);
   const d = today(); (d.nrV ||= []).push(c.vid); d[c.ret ? "ret" : "new"] = (d[c.ret ? "ret" : "new"] || 0) + 1;
+  // tenure of today's visitors, and retention: a browser first seen on day X that comes back on day X+1, X+7 or X+30
+  const t = tenure(c.fd), b = (d.ten ||= Array(7).fill(0)); b[tenBucket(t)]++;
+  if (t >= 0) { d.tenSum = (d.tenSum || 0) + t; d.tenN = (d.tenN || 0) + 1; if ([1, 7, 30].includes(t) && stats.days[c.fd]) { const rd = (stats.days[c.fd].retD ||= {}); rd[t] = (rd[t] || 0) + 1; } }
 }
+// whole days since the first visit, -1 when it is not known ("old": before 21 Dec 2026)
+function tenure(fd) { if (!fd || fd === "old") return -1; return Math.max(0, Math.round((Date.parse(dayKey()) - Date.parse(fd)) / 864e5)); }
+// 0 first day, 1 second day, 2: 3-7 days, 3: 8-14, 4: 15-30, 5: over a month, 6: not known
+function tenBucket(t) { return t < 0 ? 6 : t === 0 ? 0 : t === 1 ? 1 : t <= 6 ? 2 : t <= 13 ? 3 : t <= 29 ? 4 : 5; }
 function shadowed(c) { const n = Date.now(); for (const k of [c.ip, c.vid && "v:" + c.vid]) { if (!k) continue; const u = shadows.get(k); if (u && u > n) return true; } return false; }
 function shadowBan(c, why, text) {
   const until = Date.now() + 864e5; shadows.set(c.ip, until); if (c.vid) shadows.set("v:" + c.vid, until);
