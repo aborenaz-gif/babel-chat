@@ -186,6 +186,7 @@ textarea{min-height:70px;resize:vertical}
 .tnr{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;padding:7px 0}.tnn{font-size:14px}
 .tnb{height:12px;background:var(--line);border-radius:999px;overflow:hidden}.tnb i{display:block;height:100%;border-radius:999px;background:#e0ad3c}.tnr.old .tnb i{background:#b9a58c}
 .tnv{text-align:end;font-size:14px}.tnv small{color:var(--mut)}.tnh{display:inline-block;min-width:44px;text-align:center;border-radius:8px;padding:3px 6px;font-weight:700}.tnh.none{color:var(--mut);font-weight:400}
+#ratDist .row{grid-template-columns:120px minmax(0,1fr) 92px}#ratDist .n small.pct{color:var(--mut);font-size:12px;margin-inline-start:4px}
 .rit .tar{font-size:13.5px;color:var(--ink);background:#f7efe0;border-radius:10px;padding:6px 10px;margin:4px 0 2px;line-height:1.5}
 .istb{width:100%;border-collapse:collapse;font-size:14px}.istb th{text-align:start;color:var(--mut);font-weight:600;font-size:12.5px;padding:8px;border-bottom:1px solid var(--line)}.istb td{padding:9px 8px;border-bottom:1px solid var(--line)}
 .seg{display:inline-flex;gap:4px;padding:4px;margin:10px 0 14px;border-radius:999px;background:var(--line);flex-wrap:wrap}
@@ -463,8 +464,13 @@ $("#login").onsubmit=async e=>{e.preventDefault();$("#lerr").textContent="";
 $("#logout").onclick=async()=>{await fetch("/admin/api/logout");showLogin()};
 
 /* ---------- tabs ---------- */
-function show(v){document.querySelectorAll("#tabs [data-v]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));["stats","onl","cost","games","islam","ten","settings","tr","mod","srv","rep","inb","rat"].forEach(x=>$("#v-"+x).hidden=x!==v);clearInterval(isTimer);if(v==="islam"){loadIslam().catch(()=>{});isTimer=setInterval(()=>isTick().catch(()=>{}),30000)}clearInterval(tnTimer);if(v==="ten"){loadTen().catch(()=>{});tnTimer=setInterval(()=>{if(!document.hidden)loadTen().catch(()=>{})},30000)}if(v==="rat")loadRatings().catch(()=>{});if(v==="cost")loadCost().catch(()=>{});if(v==="games")loadGames().catch(()=>{});clearInterval(onlTimer);if(v==="onl"){loadPeaks().catch(()=>{});onlTimer=setInterval(()=>loadPeaks().catch(()=>{}),60000)}if(v==="rep")loadReports().catch(()=>{});if(v==="inb")loadInbox().catch(()=>{});if(v==="mod")loadFlags().catch(()=>{});if(v==="srv")loadServer().catch(()=>{});if(v==="settings")founderState().catch(()=>{})}
-document.querySelectorAll("#tabs [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
+const VIEWS=["stats","onl","cost","games","islam","ten","settings","tr","mod","srv","rep","inb","rat"];
+const viewFromHash=()=>{const v=location.hash.slice(1);return VIEWS.includes(v)?v:"stats"};
+addEventListener("hashchange",()=>{if(!$("#tabs").hidden&&viewFromHash()!==curView)show(viewFromHash())});
+var curView="";
+function show(v){curView=v;if(location.hash.slice(1)!==v)history.replaceState(null,"","#"+v);document.querySelectorAll("#tabs [data-v]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));["stats","onl","cost","games","islam","ten","settings","tr","mod","srv","rep","inb","rat"].forEach(x=>$("#v-"+x).hidden=x!==v);clearInterval(isTimer);if(v==="islam"){loadIslam().catch(()=>{});isTimer=setInterval(()=>isTick().catch(()=>{}),30000)}clearInterval(tnTimer);if(v==="ten"){loadTen().catch(()=>{});tnTimer=setInterval(()=>{if(!document.hidden)loadTen().catch(()=>{})},30000)}if(v==="rat")loadRatings().catch(()=>{});if(v==="cost")loadCost().catch(()=>{});if(v==="games")loadGames().catch(()=>{});clearInterval(onlTimer);if(v==="onl"){loadPeaks().catch(()=>{});onlTimer=setInterval(()=>loadPeaks().catch(()=>{}),60000)}if(v==="rep")loadReports().catch(()=>{});if(v==="inb")loadInbox().catch(()=>{});if(v==="mod")loadFlags().catch(()=>{});if(v==="srv")loadServer().catch(()=>{});if(v==="settings")founderState().catch(()=>{})}
+document.querySelectorAll("#tabs [data-v]").forEach(b=>b.onclick=()=>{if(location.hash.slice(1)!==b.dataset.v)history.pushState(null,"","#"+b.dataset.v);show(b.dataset.v)});
+addEventListener("popstate",()=>{if(!$("#tabs").hidden)show(viewFromHash())});
 
 
 
@@ -737,6 +743,7 @@ async function loadRatings(again){const R=await api("ratings"),C=$("#ratCards");
   C.append(card("g3","sum",L("متوسط آخر 7 أيام"),L("من 5 نجوم"),f(R.weekAvg),"/5"));
   C.append(card("g4","users",L("تقييمات آخر 7 أيام"),L("عددها خلال آخر 7 أيام"),num(R.week),""));
   rows($("#ratDist"),[5,4,3,2,1].map(s=>["★".repeat(s),R.dist[s-1]]),(l,k)=>{l.append(h("span","st",k));l.style.color="#f2b630"});
+  {const tot=R.dist.reduce((a,v)=>a+v,0);$("#ratDist").querySelectorAll(".row .n").forEach((n,i)=>{const v=R.dist[4-i];n.append(" ",h("small","pct",(tot?Math.round(v/tot*100):0)+"%"))})}
   const Ls=$("#ratList");Ls.textContent="";const items=R.items.filter(r=>r.text);
   if(!items.length){Ls.append(h("div","empty",L("ما فيه تعليقات للحين")));return}
   items.forEach(r=>{const d=h("div","rit");d.append(h("div","st","★".repeat(r.stars)+"☆".repeat(5-r.stars)));const tx=h("div","tx",r.text);tx.dir="auto";d.append(tx);if(r.ar&&r.ar!==r.text){const ar=h("div","tar",r.ar);ar.dir="rtl";d.append(ar)}
@@ -896,7 +903,7 @@ $("#pwSave").onclick=async()=>{const m=$("#pwMsg");const r=await api("password",
 
 let timer=0;
 async function boot(){try{await loadStats()}catch(e){return}
-  $("#login").hidden=true;$("#tabs").hidden=false;show("stats");loadSettings();clearInterval(timer);timer=setInterval(()=>loadStats().catch(()=>{}),10000)}
+  $("#login").hidden=true;$("#tabs").hidden=false;show(viewFromHash());loadSettings();clearInterval(timer);timer=setInterval(()=>loadStats().catch(()=>{}),10000)}
 boot();
 }
 </script>
