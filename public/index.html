@@ -623,7 +623,8 @@ function connect(){
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}on(d)};
   ws.onclose=e=>{if(e&&e.code===4429){sysK("many");setTimeout(connect,15000);return}if(inRoom&&!restarting)sysK("off");setTimeout(connect,restarting?1200:Math.min(8000,500*2**retry++))};
 }
-const VID=(()=>{let v=store.get("sa.vid");if(!/^[a-f0-9]{16}$/.test(v||"")){v=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");store.set("sa.vid",v)}return v})();
+let VID_OLD=true;
+const VID=(()=>{let v=store.get("sa.vid");if(!/^[a-f0-9]{16}$/.test(v||"")){VID_OLD=false;v=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");store.set("sa.vid",v)}return v})();
 let DAY=null;const shown=new Map();
 const fmtN=(n,short)=>short&&n>=10000?(Math.round(n/100)/10).toLocaleString("en-US")+"K":n.toLocaleString("en-US");
 function countTo(el,to,short,key){const k0=key||el,from=shown.get(k0)??to;shown.set(k0,to);shown.set(el,to);
@@ -706,7 +707,9 @@ function tick(cc){if(!cc)return;
 const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return ""}})();
 const gSeenGet=()=>{try{return JSON.parse(localStorage.getItem("sa.gseen")||"null")}catch(e){return null}};
 function gSeenAdd(i){if(typeof i!=="string")return;let s=gSeenGet();if(!s||s.v!=="ids")s={v:"ids",ids:[]};if(!s.ids.includes(i)){s.ids.push(i);if(s.ids.length>5000)s.ids=s.ids.slice(-5000)}try{localStorage.setItem("sa.gseen",JSON.stringify(s))}catch(e){}}
-const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID;if(o.t==="join"&&o.mode==="game"){const s=gSeenGet();if(s)o.gseen=s}}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+// the Riyadh day of this browser's first visit, so the dashboard can tell new people from returning ones; browsers from before this have "old"
+const FD=(()=>{let f=store.get("sa.first");if(!f||!/^(old|\d{4}-\d{2}-\d{2})$/.test(f)){f=VID_OLD?"old":new Date(Date.now()+3*3600e3).toISOString().slice(0,10);store.set("sa.first",f)}return f})();
+const out=o=>{if(o&&(o.t==="join"||o.t==="hi")){o.tz=TZ;o.vid=VID;o.fd=FD;if(o.t==="join"&&o.mode==="game"){const s=gSeenGet();if(s)o.gseen=s}}if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 let saveT=0;
 function saveSess(){clearTimeout(saveT);saveT=setTimeout(()=>{try{if(inRoom&&me&&myRoom)sessionStorage.setItem("sa.sess",JSON.stringify({gmode,me,myRoom,mem,feed:feed.slice(-150),tr:[...tr].slice(-150),seats:[...seats],at:Date.now()}));else sessionStorage.removeItem("sa.sess")}catch(e){}},250)}
 function loadSess(){try{const s=JSON.parse(sessionStorage.getItem("sa.sess")||"null");if(!s||Date.now()-s.at>85000)return null;return s}catch(e){return null}}

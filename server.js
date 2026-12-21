@@ -1016,12 +1016,12 @@ function statsPayload() {
   const dayHours = last60.slice(-30).map(x => (stats.days[x.day] || {}).hours || Array(24).fill(0));
   const msgHours = {}; for (const x of last60) { const h = stats.days[x.day] && stats.days[x.day].hours; if (h) h.forEach((v, i) => { msgHours[x.day + "T" + String(i).padStart(2, "0")] = v || 0; }); }   // every hour of the last 60 days, for the charts' hourly view
   return {
-    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow, ...(() => { const cr = new Set(), gr = new Set(); let cp = 0, gp = 0, out = 0;   // only people connected now, so chat + games + outside = everyone online
-      for (const c of clients) { const r = c.room && rooms.get(c.room); if (!r) { out++; continue; } if (r.mode === "game") { gp++; gr.add(c.room); } else { cp++; cr.add(c.room); } }
-      const w = today().waits; return { chatRooms: cr.size, chatPeople: cp, gameRooms: gr.size, gamePeople: gp, outside: out, waitN: w ? w.n : 0, waitAvg: w && w.n ? Math.round(w.ms / w.n / 1000) : null }; })() },
+    now: { online: clients.size, inRooms: [...clients].filter(c => c.room).length, rooms: rooms.size, waiting, langs: langsNow, countries: ccNow, ...(() => { const cr = new Set(), gr = new Set(), nr = { all: [0, 0], chat: [0, 0], game: [0, 0] }; let cp = 0, gp = 0, out = 0;   // only people connected now, so chat + games + outside = everyone online
+      for (const c of clients) { const r = c.room && rooms.get(c.room), w2 = c.ret === undefined ? -1 : c.ret ? 1 : 0; if (w2 >= 0) { nr.all[w2]++; if (r) nr[r.mode === "game" ? "game" : "chat"][w2]++; } if (!r) { out++; continue; } if (r.mode === "game") { gp++; gr.add(c.room); } else { cp++; cr.add(c.room); } }
+      const w = today().waits; return { chatRooms: cr.size, chatPeople: cp, gameRooms: gr.size, gamePeople: gp, outside: out, nr, waitN: w ? w.n : 0, waitAvg: w && w.n ? Math.round(w.ms / w.n / 1000) : null }; })() },
     games: { today: d.games || null, yesterday: y.games || null },
-    today: { views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
-    yesterday: { views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
+    today: { newV: d.new || 0, retV: d.ret || 0, views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
+    yesterday: { newV: y.new || 0, retV: y.ret || 0, views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
     total: stats.total, last7, last60, yHours, dayHours, msgHours, hour: peakKey(), month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
@@ -1326,6 +1326,15 @@ function joinAllowed(c) {
 // chatting and thinks people read it; real users never see it again. 24 hours, by IP and by device id; kept across restarts.
 const shadows = new Map(Object.entries(readJSON("shadows.json", {})));
 const RIVAL = /strangers|omegle|ometv|chatroulette|emeraldchat/i;
+// new or returning: a browser is new on the Riyadh day of its first visit, returning after that; counted once a day per browser
+let nrDay = "", nrSeen = new Set();
+function noteNew(c, fd) {
+  if (typeof fd !== "string" || !/^(old|\d{4}-\d{2}-\d{2})$/.test(fd) || !c.vid) return;
+  const k = dayKey(); c.ret = fd === "old" || fd < k;
+  if (nrDay !== k) { nrDay = k; nrSeen = new Set((today().nrV || [])); for (const x in stats.days) if (x !== k) delete stats.days[x].nrV; }   // only today's list is kept
+  if (nrSeen.has(c.vid)) return; nrSeen.add(c.vid);
+  const d = today(); (d.nrV ||= []).push(c.vid); d[c.ret ? "ret" : "new"] = (d[c.ret ? "ret" : "new"] || 0) + 1;
+}
 function shadowed(c) { const n = Date.now(); for (const k of [c.ip, c.vid && "v:" + c.vid]) { if (!k) continue; const u = shadows.get(k); if (u && u > n) return true; } return false; }
 function shadowBan(c, why, text) {
   const until = Date.now() + 864e5; shadows.set(c.ip, until); if (c.vid) shadows.set("v:" + c.vid, until);
@@ -1380,7 +1389,7 @@ wss.on("connection", (ws, req) => {
       if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; }
     }
     if ((m.t === "join" || m.t === "hi") && !c.tz && okTz(m.tz)) c.tz = m.tz;
-    if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); }
+    if (m.t === "join" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; seen(c); noteNew(c, m.fd); }
     if (m.t === "join" && m.gseen && m.gseen.v === "ids" && Array.isArray(m.gseen.ids)) c.gSeen = new Set(m.gseen.ids.slice(-5000).filter(i => typeof i === "string" && BYID.has(i)));   // the questions this player has already had
     if (m.t === "join" && !c.shadow && shadowed(c)) c.shadow = true;
     if (m.t === "join") { c.mode = m.mode === "game" ? "game" : "chat"; if (c.mode === "game" && !m.resume) { const g = (today().games ||= { joins: 0, rounds: 0, votes: 0, src: {} }); g.joins++; gNote("joins"); const src = ["home", "wait", "empty", "menu", "skip"].includes(m.src) ? m.src : "home"; g.src[src] = (g.src[src] || 0) + 1; }
@@ -1394,7 +1403,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "topic" && typeof m.id === "string" && m.id.length < 12) onTopic(c, m.id);
     else if (m.t === "islam" && typeof m.ev === "string") onIslam(c, m.ev, m.src);
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
-    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
+    else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; noteNew(c, m.fd); if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
     else if ((m.t === "report" || m.t === "block") && typeof m.target === "string") reportOrBlock(c, m);
     else if (m.t === "gvote" && Number.isInteger(m.n) && Number.isInteger(m.i)) gameVote(c, m.n, m.i);
