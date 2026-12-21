@@ -98,6 +98,15 @@ function pruneStores() {
   ratings = ratings.filter(x => n - x.at < 730 * 864e5).slice(-20000);
 }
 let storesDirty = false;
+// the newest rating comments get an Arabic translation for the dashboard, a few at a time, kept with the rating
+let ratTrBusy = false;
+async function ratingsToArabic() {
+  if (ratTrBusy) return; ratTrBusy = true;
+  try {
+    const todo = ratings.slice(-500).filter(r => r.text && !r.ar && !r.arFail && r.lang !== "ar").slice(-30);
+    for (const r of todo) { try { r.ar = await translate(r.text, r.lang || "en", "ar"); } catch { r.arFail = 1; } storesDirty = true; }
+  } finally { ratTrBusy = false; }
+}
 setInterval(() => { if (storesDirty) { pruneStores(); writeJSON("contact.json", inbox); writeJSON("reports.json", reports); writeJSON("ratings.json", ratings); storesDirty = false; } }, 10000);
 let stats = readJSON("stats.json", { days: {}, total: { msgs: 0, tr: 0, joins: 0 } });
 function today() {
@@ -1054,6 +1063,7 @@ async function admin(req, res, p) {
 
   if (p === "/admin/api/stats") return json(res, 200, statsPayload());
   if (p === "/admin/api/ratings") {
+    ratingsToArabic();
     const dist = [0, 0, 0, 0, 0]; let sum = 0; for (const r of ratings) { dist[r.stars - 1]++; sum += r.stars; }
     const wk = Date.now() - 7 * 864e5, recent = ratings.filter(r => r.at > wk);
     return json(res, 200, { count: ratings.length, avg: ratings.length ? sum / ratings.length : null, week: recent.length, weekAvg: recent.length ? recent.reduce((a, r) => a + r.stars, 0) / recent.length : null, dist, items: ratings.slice(-500).reverse() });
