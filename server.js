@@ -97,6 +97,13 @@ function pruneStores() {
   reports = reports.filter(x => n - x.at < 90 * 864e5).slice(-2000);
   ratings = ratings.filter(x => n - x.at < 730 * 864e5).slice(-20000);
 }
+// each minute: the day's running totals at this hour, and the most people online this hour, so every chart can be drawn by the hour
+setInterval(() => {
+  const d = today(), hh = hourOf(), c = (d.hc ||= {});
+  const cur = { visitors: d.visitors || 0, views: d.views || 0, tr: d.tr || 0, games: (d.games && d.games.joins) || 0 };
+  for (const f in cur) (c[f] ||= Array(24).fill(null))[hh] = cur[f];
+  const on = (c.online ||= Array(24).fill(null)); on[hh] = Math.max(on[hh] || 0, clients.size);
+}, 60000);
 let storesDirty = false;
 // the newest rating comments get an Arabic translation for the dashboard, a few at a time, kept with the rating
 let ratTrBusy = false;
@@ -1032,7 +1039,15 @@ function statsPayload() {
     today: { newV: d.new || 0, retV: d.ret || 0, views: d.views || 0, visitors: d.visitors || 0, msgs: d.msgs, tr: d.tr, trFail: d.trFail, joins: d.joins, skips: d.skips, peak: d.peak, latency: d.latN ? Math.round(d.latSum / d.latN) : null, langs: d.langs, countries: d.countries || {}, pairs: d.pairs, hours: d.hours, online: d.online },
     yesterday: { newV: y.new || 0, retV: y.ret || 0, views: y.views || 0, visitors: y.visitors || 0, msgs: y.msgs || 0, tr: y.tr || 0, joins: y.joins || 0, peak: y.peak || 0 },
     ai: { today: { ...(d.ai || {}), cost: +aiCost(d.ai).toFixed(3) }, yesterday: { ...(y.ai || {}), cost: +aiCost(y.ai).toFixed(3) }, budget: settings.dailyBudget || 0, stop: !!settings.budgetStop },
-    total: stats.total, last7, last60, yHours, dayHours, msgHours, hour: peakKey(), month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
+    total: stats.total, last7, last60, yHours, dayHours, msgHours, series: (() => {   // the other charts: per hour (from 21 Dec 2026) and per day
+      const S = { visitors: { h: {}, d: {} }, views: { h: {}, d: {} }, online: { h: {}, d: {} }, tr: { h: {}, d: {} }, games: { h: {}, d: {} } };
+      for (const x of last60) { const v = stats.days[x.day]; if (!v) continue;
+        S.visitors.d[x.day] = v.visitors || 0; S.views.d[x.day] = v.views || 0; S.online.d[x.day] = v.peak || 0; S.tr.d[x.day] = v.tr || 0; S.games.d[x.day] = (v.games && v.games.joins) || 0;
+        const c = v.hc; if (!c) continue;
+        for (const f of ["visitors", "views", "tr", "games"]) { const a = c[f]; if (!a) continue; let prev = 0; for (let i = 0; i < 24; i++) { if (a[i] == null) continue; S[f].h[x.day + "T" + String(i).padStart(2, "0")] = Math.max(0, a[i] - prev); prev = a[i]; } }
+        if (c.online) c.online.forEach((m, i) => { if (m != null) S.online.h[x.day + "T" + String(i).padStart(2, "0")] = m; });
+      }
+      return S; })(), hour: peakKey(), month: (stats.months || {})[dayKey().slice(0, 7)] || { views: 0, visitors: 0 },
     translator: { engine: settings.translator, libre: libreStatus, lastError },
     uptime: Math.round(process.uptime()),
   };
