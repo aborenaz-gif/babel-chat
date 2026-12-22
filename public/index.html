@@ -411,6 +411,13 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 #field #send{display:none}
 #field.typed #send{display:flex}#field.typed #tbulb{display:none}
 .gamemode #field{display:none!important}
+.sys.hi.land{position:relative;animation:padIn .35s ease-out both;animation-delay:calc(var(--ad,0ms) + .7s)}@keyframes padIn{from{background-color:transparent}}.sys.hi.land>:not(.plane){opacity:0;animation:landIn .4s ease-out forwards;animation-delay:calc(var(--ad,0ms) + .85s)}
+.sys.hi .plane{position:absolute;left:0;top:50%;margin-top:-.6em;font-size:16px;pointer-events:none;animation:fly 1s ease-in-out forwards}
+[dir=rtl] .sys.hi .plane{left:auto;right:0}
+@keyframes fly{0%{transform:translate(-160px,10px) rotate(10deg);opacity:0}20%{opacity:1}85%{transform:none;opacity:1}100%{transform:scale(.3);opacity:0}}
+[dir=rtl] .sys.hi .plane{animation-name:flyR}
+@keyframes flyR{0%{transform:translate(160px,10px) rotate(-10deg) scaleX(-1);opacity:0}20%{opacity:1}85%{transform:scaleX(-1);opacity:1}100%{transform:scale(-.3,.3);opacity:0}}
+@keyframes landIn{to{opacity:1}}
 .bub.apop{animation:apop .42s cubic-bezier(.2,1.5,.4,1) both}
 .msg:not(.me) .bub.apop{transform-origin:0 100%}[dir=rtl] .msg:not(.me) .bub.apop{transform-origin:100% 100%}.msg.me .bub.apop{transform-origin:100% 100%}[dir=rtl] .msg.me .bub.apop{transform-origin:0 100%}
 @keyframes apop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
@@ -746,7 +753,7 @@ function on(d){
     const items=feed.filter(m=>m.k==="m"&&m.from!==me&&m.lang!==lang&&(!tr.get(m.id)||tr.get(m.id).s==="busy")).slice(-20).map(m=>({id:m.id,text:m.text,from:m.lang}));
     if(items.length){items.forEach(i=>tr.set(i.id,{s:"busy"}));out({t:"retr",items})}}
   else if(d.t==="joined"){clearReply();votes.clear();isC={n:0,shown:0,closed:false,next:10};if(Array.isArray(d.rtop)&&d.rtop.length===2)RTOP=d.rtop;restarting=false;me=d.you;myRoom=d.room;mem=d.members;feed=[];tr.clear();seats=new Map([[me,0]]);mem.forEach(m=>seat(m.id));if(pendNote){feed.push({k:"s",key:pendNote,ok:1});pendNote=""}if(d.mode&&d.mode!==gmode)setMode(d.mode);if(gmode==="game"){feed.push({k:"s",text:x.gHi})}else{feed.push({k:"s",key:"joined"});feed.push({k:"s",key:"msn",msn:1});if(mem.length<2){feed.push({k:"s",key:"alone"});const r=myRoom;setTimeout(()=>{if(gmode==="chat"&&myRoom===r&&mem.length<2&&!feed.some(f=>f.k==="n")){feed.push({k:"n",kind:"wait"});render()}},8000)}}}
-  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",key:"came",lang:w&&w.lang,cc:w&&w.cc})}
+  else if(d.t==="came"){mem=d.members;seat(d.id);const w=mem.find(m=>m.id===d.id);if(!d.resumed)feed.push({k:"s",key:"came",lang:w&&w.lang,cc:w&&w.cc,at:Date.now()})}
   else if(d.t==="left"){const w=mem.find(m=>m.id===d.id);mem=d.members;feed.push({k:"s",key:"left",lang:w&&w.lang,cc:w&&w.cc});if(gmode==="chat"&&mem.length<2&&feed.some(f=>f.k==="m"&&f.from!==me)&&!feed.some(f=>f.k==="n"&&f.kind==="empty")){const r=myRoom;setTimeout(()=>{if(myRoom===r&&mem.length<2){feed.push({k:"n",kind:"empty"});render()}},1500)}}
   else if(d.t==="ground"){gSeenAdd(d.item);G={meta:d.q,w:d.w||[],n:d.n,kind:d.kind,item:d.item,order:d.order,ends:Date.now()+d.left,dur:d.dur||20000,gi:d.gi||0,of:d.of||5,voted:d.voted||[],mine:d.mine,scores:d.scores||{},res:null};drawStage();render();return}
   else if(d.t==="gvotes"){if(G&&G.n===d.n){G.voted=d.voted;drawStage()}return}
@@ -857,7 +864,9 @@ function render(){isUpd();if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(re
     if(m.k==="s"){
       if(m.key==="came"||m.key==="left"){   // joins stand out and greet; leaves stay small and quiet
         const x=t(),n=m.cc?cName(m.cc):"",s=h("div",m.key==="came"?"sys hi":"sys bye");
-        if(m.cc)s.append(fl(m.lang||"en",m.cc)," ");s.append(n?x[m.key].replace("{c}",n):x[m.key+"X"]);f.append(s);return}
+        if(m.cc)s.append(fl(m.lang||"en",m.cc)," ");s.append(h("span",null,n?x[m.key].replace("{c}",n):x[m.key+"X"]));
+        if(m.key==="came"&&m.at&&motionOK&&Date.now()-m.at<1300){const e=-(Date.now()-m.at)+"ms";s.classList.add("land");s.style.setProperty("--ad",e);const pl=h("span","plane","✈️");pl.setAttribute("aria-hidden","true");pl.style.animationDelay=e;s.prepend(pl)}   // a small plane flies in and lands where the flag is, then the line shows
+        f.append(s);return}
       const s=h("div",m.warn?"sys warn":m.ok?"sys good":m.msn?"sys msn":"sys",sysText(m));if(m.msn)s.dir="auto";if(m.lang&&LG[m.lang]){s.append(" · ",...tag(m.lang,m.cc))}f.append(s);return}
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));row.id="m-"+m.id;
