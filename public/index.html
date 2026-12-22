@@ -411,6 +411,13 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 #field #send{display:none}
 #field.typed #send{display:flex}#field.typed #tbulb{display:none}
 .gamemode #field{display:none!important}
+.bub.apop{animation:apop .42s cubic-bezier(.2,1.5,.4,1) both}
+.msg:not(.me) .bub.apop{transform-origin:0 100%}[dir=rtl] .msg:not(.me) .bub.apop{transform-origin:100% 100%}.msg.me .bub.apop{transform-origin:100% 100%}[dir=rtl] .msg.me .bub.apop{transform-origin:0 100%}
+@keyframes apop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
+.bub .main.shim{background:linear-gradient(90deg,var(--mut) 25%,var(--ink) 50%,var(--mut) 75%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+.bub .main.tin{animation:tin .35s ease-out both}@keyframes tin{0%{opacity:0;filter:blur(4px)}100%{opacity:1;filter:none}}
+@media (prefers-reduced-motion:reduce){.bub.apop,.bub .main.tin,.bub .main.shim{animation:none}}
 #isStrip{box-shadow:none!important;border-radius:0!important;min-height:0!important;height:auto!important;display:flex;align-items:center;gap:9px;width:100%;font:inherit;text-align:start;padding:8px 12px;background:linear-gradient(90deg,#e8faf2,#f2fcf7);border:0;border-bottom:1px solid #c6eedc;cursor:pointer;color:#11734f}
 #isStrip[hidden],.gamemode #isStrip{display:none!important}
 [data-theme="dark"] #isStrip{background:linear-gradient(90deg,#123327,#16291f);border-bottom-color:rgba(46,204,143,.35);color:#7ef0bd}
@@ -748,8 +755,8 @@ function on(d){
   else if(d.t==="gemo"){gFly(d.from,d.e);return}
   else if(d.t==="gwait"){G={wait:true,soon:!!d.soon,next:d.soon?Date.now()+(d.next||0):0,scores:d.scores||{}};drawStage();return}
   else if(d.t==="reacts"){const o=votes.get(d.id)||{mine:""};votes.set(d.id,{r:d.r||{},mine:"mine" in d?d.mine:o.mine})}
-  else if(d.t==="msg"){if(hid.has(d.from))return;quietReset();feed.push({k:"m",...d});isTick();if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
-  else if(d.t==="tr"){tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text})}
+  else if(d.t==="msg"){if(hid.has(d.from))return;quietReset();seenAt.set(d.id,Date.now());feed.push({k:"m",...d});isTick();if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
+  else if(d.t==="tr"){const put=()=>{tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text});if(!d.fail)trAt.set(d.id,Date.now());render()},w=300-(Date.now()-(seenAt.get(d.id)||0));if(w>0){setTimeout(put,w);return}put();return}
   else if(d.t==="slow"){feed.push({k:"s",key:"slow"})}
   else if(d.t==="muted"){startMute(d.until)}
   else if(d.t==="blocked"){feed.push({k:"s",key:String(d.kind).startsWith("ai_")&&d.kind!=="ai_contact"?"blockedAi":"blocked",key2:d.left>0?"warnLeft":null,n:d.left,warn:1})}
@@ -826,6 +833,9 @@ function swipeReply(row,id){let x0=null,y0=0,dx=0;const dir=document.documentEle
 // while a finger is on the chat or it is still gliding, rebuilding it would stop the scroll and jump; wait for it to settle
 let touching=false,lastScroll=0,rHold=0;const hid=new Set();
 function holdFeed(){const f=$("#feed");if(!f||!inRoom)return false;const atEnd=f.scrollHeight-f.scrollTop-f.clientHeight<80;return !atEnd&&(touching||Date.now()-lastScroll<450)}
+// a new message pops in; while its translation is on the way the text shimmers, then the translation fades in
+const seenAt=new Map(),trAt=new Map(),motionOK=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+function aniRun(el,cls,at,ms){if(!motionOK||!at)return;const e=Date.now()-at;if(e>=ms)return;el.classList.add(cls);el.style.animationDelay=-e+"ms"}
 function render(){isUpd();if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(render,300);return}if(gmode==="game")drawVs();saveSess();
   if(!inRoom)return;const x=t();drawPromo();
   const ppl=$("#ppl");ppl.textContent="";
@@ -852,6 +862,7 @@ function render(){isUpd();if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(re
     const mine=m.from===me;const col=COLS[seat(m.from)%8];
     const row=h("div","msg"+(mine?" me":""));row.id="m-"+m.id;
     const b=h("div","bub");if(m.re)b.append(quoteEl(m.re));
+    aniRun(b,"apop",seenAt.get(m.id),420);
     if(mine){if(m.topic){b.classList.add("tpc");b.append(h("span","ttag","💡 "+x.tpTag))}const o=h("p","main",m.text);o.dir="auto";b.append(o);row.append(b,footEl(m));swipeReply(row,m.id);f.append(row);return}
     const cc=m.cc||ccOf(m.from);
     const hd=h("div","who");hd.style.color=col;const d=h("i");d.style.background=col;hd.append(d,fl(m.lang,cc),whoName(m.from,m.lang,cc));if(m.founder)hd.append(fBadge());{const mm=mem.find(x=>x.id===m.from)||m;const ar=uiLang==="ar",cy=ar?(m.cityAr||mm.cityAr||m.city||mm.city):(m.city||mm.city),rg=ar?(m.regionAr||mm.regionAr||m.region||mm.region):(m.region||mm.region);
@@ -859,7 +870,7 @@ function render(){isUpd();if(holdFeed()){clearTimeout(rHold);rHold=setTimeout(re
       if(rg){const e=h("span","city rg","· "+rg);e.title=rg;hd.append(e)}if(cy&&!(rg&&same(rg,cy))){const e=h("span","city cy","· "+cy);e.title=cy;hd.append(e)}{const lt=localTime(m.tz||mm.tz,m.at);if(lt){hd.append(h("span","city","·"));hd.append(lt)}const wc=wxChip(m.wx||mm.wx,m.tz||mm.tz);if(wc)hd.append(wc)}if(mm.founder||m.founder)hd.append(fBadge())}row.style.setProperty("--col",col);
     const st=tr.get(m.id);
     if(m.topic){b.classList.add("tpc");b.append(h("span","ttag","💡 "+x.tpTag))}
-    const main=h("p","main",st&&st.s==="ok"?st.text:m.text);main.dir="auto";b.append(main);
+    const main=h("p","main",st&&st.s==="ok"?st.text:m.text);main.dir="auto";b.append(main);if(motionOK&&st&&st.s==="busy")main.classList.add("shim");else if(st&&st.s==="ok")aniRun(main,"tin",trAt.get(m.id),350);
     if(st&&!(st.s==="ok"&&st.text.trim()===m.text.trim())){const sub=h("p","orig"+(st.s==="busy"?" busy":""));const ic=h("span","ic");ic.innerHTML=TRI;sub.append(ic);
       const s=h("span",null,st.s==="ok"?m.text:st.s==="busy"?x.busy:x.fail);s.dir="auto";sub.append(s);
       if(st.s==="ok")sub.title=x.tr+" · "+(LG[m.lang]?LG[m.lang].nat:"");b.append(sub)}
