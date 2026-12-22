@@ -38,7 +38,7 @@ const LANGS = {
   ar: "Arabic", en: "English", es: "Spanish", fr: "French", tr: "Turkish", ur: "Urdu",
   hi: "Hindi", id: "Indonesian", pt: "Portuguese", de: "German", ru: "Russian",
   zh: "Chinese (Simplified)", ja: "Japanese", ko: "Korean",
-  th: "Thai", vi: "Vietnamese", fa: "Persian (Farsi)", ms: "Malay", tl: "Filipino (Tagalog)", gn: "Guarani (as spoken in Paraguay, mixing in Spanish words where people do)",
+  th: "Thai", vi: "Vietnamese", fa: "Persian (Farsi)", ms: "Malay", tl: "Filipino (Tagalog)", pl: "Polish", gn: "Guarani (as spoken in Paraguay, mixing in Spanish words where people do)",
 };
 
 /* ---------------- json files ---------------- */
