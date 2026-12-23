@@ -659,7 +659,7 @@ function pickTopic(room) {
 }
 function sendPrompt(room, same) {
   const tp = pickTopic(room), now = Date.now();
-  room.promptOpen = true; room.prAt = now; if (!same) room.prId = crypto.randomBytes(5).toString("hex");
+  room.promptOpen = true; room.prAt = now; if (!same) { room.prId = crypto.randomBytes(5).toString("hex"); const ids = (room.prIds ||= new Set()); ids.add(room.prId); if (ids.size > 30) ids.delete(ids.values().next().value); }
   for (const o of room) send(o, { t: "prompt", id: room.prId, e: tp.e, text: topicText(tp, o.lang), again: !!same });
   if (!same) { const d = today(); d.prompts = (d.prompts || 0) + 1; }
 }
@@ -939,7 +939,7 @@ function onVote(c, id, v) {
   let up = 0, dn = 0; for (const x of box.values()) x > 0 ? up++ : dn++;
   for (const o of room) send(o, { t: "votes", id, up, dn, ...(o === c ? { mine: v } : {}) });
 }
-async function onMessage(c, text, re = null) {
+async function onMessage(c, text, re = null, pq = null) {
   const room = rooms.get(c.room);
   if (!room || room.mode === "game") return;   // no writing in a game: the two speak in emoji only
   const now = Date.now(); room.silAt = now; room.promptOpen = false;
@@ -997,7 +997,7 @@ async function onMessage(c, text, re = null) {
   if (!rooms.get(c.room)) return;
   room.recent.push(text); if (room.recent.length > 3) room.recent.shift();
   bump("msgs"); today().hours[hourOf()]++;
-  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), text, at: now };
+  const m = { t: "msg", id: crypto.randomBytes(5).toString("hex"), from: c.id, lang: c.lang, cc: dcc(c), ...place(c), ...clock(c), ...wx(c), ...(c.founder ? { founder: true } : {}), ...(re ? { re } : {}), ...(pq && room.prIds && room.prIds.has(pq) ? { pq } : {}), text, at: now };   // pq: an answer to this room's topic card
   (room.authors ||= new Map()).set(m.id, c.id); if (room.authors.size > 400) room.authors.delete(room.authors.keys().next().value);
   for (const o of room) if (!cut(o, c)) send(o, m);
   await Promise.all(targets.map(async lang => {
@@ -1471,7 +1471,7 @@ wss.on("connection", (ws, req) => {
       else if (!(m.resume && settings.open && !c.shadow && resume(c, m.resume))) { if (!joinAllowed(c)) send(c, { t: "slow" }); else join(c, m.skip ? c.room : null); }
       if (mu) send(c, { t: "muted", until: mu }); }
     else if (m.t === "lang" && okLang(m.lang)) c.lang = m.lang;
-    else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null); }
+    else if (m.t === "msg" && typeof m.text === "string") { const t = m.text.trim().slice(0, settings.maxLen); if (t) onMessage(c, t, typeof m.re === "string" && /^[0-9a-f]{10}$/.test(m.re) ? m.re : null, typeof m.pq === "string" && /^[0-9a-f]{10}$/.test(m.pq) ? m.pq : null); }
     else if (m.t === "gemo" && GEMO.includes(m.e)) onGemo(c, m.e);
     else if (m.t === "topic" && typeof m.id === "string" && m.id.length < 12) onTopic(c, m.id);
     else if (m.t === "islam" && typeof m.ev === "string") onIslam(c, m.ev, m.src);
