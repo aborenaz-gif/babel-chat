@@ -747,7 +747,8 @@ function isCard(f){const t=cfg.islam&&cfg.islam[lang];if(!t||isC.closed)return;c
   x.onclick=e=>{e.stopPropagation();isC.closed=true;feed=feed.filter(m=>m.k!=="is");render()};c.onclick=()=>isOpen("card");f.append(c)}
 // a quiet room's topic card, from the server, in this person's language; the newest one keeps its buttons
 function prCard(f,m){const x=t(),c=h("div","prc"),last=feed.filter(y=>y.k==="pr").pop()===m;c.append(h("div","k",x.prK));const q=h("div","q",m.e+" "+m.text);q.dir="auto";c.append(q);
-  if(last){const a=h("div","acts"),go=h("button","go",x.prAns),ot=h("button",null,x.prOther);go.type=ot.type="button";go.onclick=()=>{const i=$("#inp");i.value=m.e+" ";i.focus();fieldUpd()};ot.onclick=()=>out({t:"prompt2",id:m.id});a.append(go,ot);c.append(a)}
+  if(last){const a=h("div","acts"),go=h("button","go",x.prAns),ot=h("button",null,x.prOther);go.type=ot.type="button";go.onclick=()=>{const i=$("#inp");i.value=m.e+" ";i.focus();fieldUpd()};ot.onclick=()=>out({t:"prompt2",id:m.id});a.append(go);
+    const wait=15000-(Date.now()-m.at);if(wait<=0)a.append(ot);else if(!m.otT)m.otT=setTimeout(()=>{m.otT=0;render()},wait+50);c.append(a)}   // "another topic" shows up 15 s after the card, so people give the topic a go first
   aniRun(c,"apop",m.at,500);f.append(c)}
 function isOpen(src){const t=cfg.islam&&cfg.islam[lang];if(!t)return;isSrc=src==="card"?"card":"strip";$("#isT").textContent=t.btn;$("#isP").textContent=t.msg;const a=$("#isCta");a.textContent=t.cta+" ↗";a.href=t.url;$("#isSrc").textContent=t.url.replace(/^https:\/\//,"");$("#isDim").hidden=false;$("#isSheet").hidden=false;out({t:"islam",ev:"open",src:isSrc})}
 function isClose(){$("#isDim").hidden=true;$("#isSheet").hidden=true}
@@ -774,7 +775,7 @@ function on(d){
   else if(d.t==="gemo"){gFly(d.from,d.e);return}
   else if(d.t==="gwait"){G={wait:true,soon:!!d.soon,next:d.soon?Date.now()+(d.next||0):0,scores:d.scores||{}};drawStage();return}
   else if(d.t==="reacts"){const o=votes.get(d.id)||{mine:""};votes.set(d.id,{r:d.r||{},mine:"mine" in d?d.mine:o.mine})}
-  else if(d.t==="prompt"){const old=feed.find(x=>x.k==="pr"&&x.id===d.id);if(old){old.e=d.e;old.text=d.text;old.at=Date.now()}else feed.push({k:"pr",id:d.id,e:d.e,text:d.text,at:Date.now()});render()}
+  else if(d.t==="prompt"){const old=feed.find(x=>x.k==="pr"&&x.id===d.id);if(old){old.e=d.e;old.text=d.text;old.at=Date.now();clearTimeout(old.otT);old.otT=0}else feed.push({k:"pr",id:d.id,e:d.e,text:d.text,at:Date.now()});render()}
   else if(d.t==="msg"){if(hid.has(d.from))return;quietReset();seenAt.set(d.id,Date.now());feed.push({k:"m",...d});isTick();if(d.from===me)countSent();if(d.from!==me&&d.lang!==lang)tr.set(d.id,{s:"busy"});clearTimeout(typers.get(d.from));typers.delete(d.from);drawTyping()}
   else if(d.t==="tr"){const put=()=>{tr.set(d.id,d.fail?{s:"fail"}:{s:"ok",text:d.text});if(!d.fail)trAt.set(d.id,Date.now());render()},w=300-(Date.now()-(seenAt.get(d.id)||0));if(w>0){setTimeout(put,w);return}put();return}
   else if(d.t==="slow"){feed.push({k:"s",key:"slow"})}
