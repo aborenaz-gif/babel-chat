@@ -168,6 +168,8 @@ textarea{min-height:70px;resize:vertical}
 .cols>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;height:100%}
 .cols b{height:16px;flex:none;font-size:9px;letter-spacing:-.2px;line-height:16px;color:var(--mut);font-weight:600;text-align:center;white-space:nowrap;overflow:visible}
 .cols .bx{flex:1;position:relative;min-height:0}
+.cols .bv{position:absolute;left:50%;transform:translateX(-50%);font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:-.3px;color:var(--mut);white-space:nowrap;line-height:1;pointer-events:none}
+.cols .bv.up{transform:translate(-50%,-12px)}.tcard .cols .bv{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);z-index:3}
 .cols i{position:absolute;left:0;right:0;bottom:0;background:var(--pri);border-radius:5px 5px 2px 2px;min-height:2px}
 .cols i.now{background:var(--pri2)}
 .cols span{height:18px;flex:none;font-size:10px;line-height:18px;color:var(--mut);text-align:center;white-space:nowrap}
@@ -724,7 +726,7 @@ function tcDraw(id,src){const st=TCS[id];if(!st)return;if(src)st.src=src;const S
   else{const by={};days.forEach(d=>(by[d.slice(0,7)]||=[]).push(d));Object.entries(by).forEach(([m,l])=>B.push({v:comb(l.map(dv)),lab:tcMon(m),when:tcMon(m),now:l.includes(today)}))}
   const V=B.map(b=>b.v||0),hi=B.findIndex(b=>b.now);
   cols(el,V,B.map(b=>b.lab),hi,st.gr==="h"&&days.length>1);
-  [...el.children].forEach((c,i)=>{c.title=(B[i].v==null?L("ما فيه بيانات"):S.fmt(B[i].v))+"|"+B[i].when;const t=c.querySelector("b");if(t&&t.textContent&&S.short)t.textContent=S.short(V[i])});
+  [...el.children].forEach((c,i)=>{c.title=(B[i].v==null?L("ما فيه بيانات"):S.fmt(B[i].v))+"|"+B[i].when;const t=c.querySelector(".bv");if(t&&t.textContent&&S.short)t.textContent=S.short(V[i])});
   el.querySelectorAll(".trend").forEach(x=>x.remove());st.leg.textContent="";
   const n=hi>=0?hi:B.length,P=B.slice(0,n).map((b,i)=>[i,b.v]).filter(p=>p[1]!=null);   // finished bars that have data: the running one, the ones after it and empty ones are left out
   if(P.length>3){   // the trend: a straight line through them (least squares), drawn from the first to the last of them
@@ -801,11 +803,13 @@ function card(g,ic,title,info,val,unit,bd){
   const ti=h("div","t",title);ti.title=info;c.append(ti);const v=h("div","v",val);if(unit)v.append(h("small",null,unit));c.append(v);
   if(bd){c.append(h("span","bd "+bd.c,bd.t))}return c}
 const short=v=>v>=1e6?(Math.round(v/1e5)/10)+"M":v>=1e4?Math.round(v/1e3)+"K":v>=1e3?(Math.round(v/100)/10)+"K":String(v);
-function cols(el,vals,labels,hi,keep){el.textContent="";el.style.gap=vals.length>90?"0px":vals.length>40?"2px":"";el.classList.toggle("dense",vals.length>90);const m=Math.max(1,...vals);const per=(el.clientWidth||Math.min(600,innerWidth-70))/vals.length,wide=per>=19;const mi=vals.indexOf(Math.max(...vals));
+function cols(el,vals,labels,hi,keep){el.textContent="";el.style.gap=vals.length>90?"0px":vals.length>40?"2px":"6px";el.classList.toggle("dense",vals.length>90);const m=Math.max(1,...vals);const per=(el.clientWidth||Math.min(600,innerWidth-70))/vals.length,wide=per>=19;const mi=vals.indexOf(Math.max(...vals));
   const lw=Math.max(0,...labels.map(l=>String(l||"").length))*6+6,step=keep?1:Math.max(1,Math.ceil(lw/per));   // on a narrow screen, every other label (or fewer) so they never run together
   vals.forEach((v,i)=>{const d=h("div");d.title=(labels[i]||i)+" · "+num(v);
-    d.append(h("b",null,v&&(wide||i===mi||(i===hi&&Math.abs(hi-mi)*per>=52))?short(v):""));   // the current bar's number only when it has room beside the top one; tap shows it anyway
-    const bx=h("div","bx"),b=h("i",i===hi?"now":"");b.style.height=(v/m*100)+"%";bx.append(b);
+    d.append(h("b",null,""));
+    // every bar carries its number just above it; on a narrow chart every other number sits a step higher so neighbours never touch
+    const bx=h("div","bx"),b=h("i",i===hi?"now":""),pc=v/m*86;b.style.height=pc+"%";bx.append(b);
+    if(v&&(vals.length<=90||i===mi||i===hi)){const t=h("em","bv"+(!wide&&i%2?" up":""),short(v));t.style.bottom="calc("+pc+"% + 3px)";bx.append(t)}
     d.append(bx,h("span",null,((vals.length-1-i)%step?"":labels[i])||"\u00a0"));el.append(d)})}
 // tap a bar to see its number (phones have no hover); the bubble shows what the bar's tooltip says
 document.addEventListener("click",e=>{document.querySelectorAll(".ctip").forEach(t=>t.remove());document.querySelectorAll(".cols>div.on").forEach(d=>d.classList.remove("on"));
