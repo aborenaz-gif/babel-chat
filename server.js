@@ -652,11 +652,27 @@ function onTopic(c, id) {
 // ---- a quiet room gets a topic card ----
 // When two or more are in a chat room and nobody has written for settings.silenceSec, everyone gets the same topic, each in
 // their own language. The next card waits until someone has written after this one, so an idle room does not fill up.
+// Each person keeps a list of the cards they have seen (by browser, kept 60 days), so a new room or a new partner
+// does not bring back a question they already had. The card goes to the topic nobody in the room has seen; when every
+// topic has been seen by someone there, it takes the one the room saw longest ago.
+const tseen = readJSON("tseen.json", {});   // vid -> { topicId: time }
+let tseenDirty = false;
+const whoT = o => o.vid || o.ip || o.id;
 function pickTopic(room) {
-  const used = (room.usedT ||= new Set()), all = topicsAll(); let pool = all.filter(t => !used.has(t.id));
-  if (!pool.length) { used.clear(); pool = all; }
-  const tp = pool[Math.floor(Math.random() * pool.length)]; used.add(tp.id); return tp;
+  const all = topicsAll(), used = (room.usedT ||= new Set()), now = Date.now();
+  const last = t => { let m = used.has(t.id) ? now : 0; for (const o of room) { const v = tseen[whoT(o)]; if (v && v[t.id] > m) m = v[t.id]; } return m; };
+  let best = [], bestAt = Infinity;
+  for (const t of all) { const at = last(t); if (at < bestAt) { bestAt = at; best = [t]; } else if (at === bestAt) best.push(t); }
+  const tp = best[Math.floor(Math.random() * best.length)]; used.add(tp.id);
+  for (const o of room) { const k = whoT(o), v = (tseen[k] ||= {}); v[tp.id] = now; } tseenDirty = true;
+  return tp;
 }
+setInterval(() => {
+  if (!tseenDirty) return; tseenDirty = false;
+  const cut = Date.now() - 60 * 864e5;
+  for (const [k, v] of Object.entries(tseen)) { for (const [id, at] of Object.entries(v)) if (at < cut) delete v[id]; if (!Object.keys(v).length) delete tseen[k]; }
+  writeJSON("tseen.json", tseen);
+}, 60e3);
 function sendPrompt(room, same) {
   const tp = pickTopic(room), now = Date.now();
   room.promptOpen = true; room.prAt = now; if (!same) { room.prId = crypto.randomBytes(5).toString("hex"); const ids = (room.prIds ||= new Set()); ids.add(room.prId); if (ids.size > 30) ids.delete(ids.values().next().value); }
@@ -1541,6 +1557,7 @@ const flush = () => {
   try { writeJSON("stats.json", stats); } catch {}
   try { if (flagsDirty) writeJSON("flags.json", flags); } catch {}
   try { writeJSON("ratings.json", ratings); } catch {}
+  try { if (tseenDirty) writeJSON("tseen.json", tseen); } catch {}
   try { notePeak(); writeJSON("peaks.json", peaks); } catch {}
   try { writeJSON("aihours.json", aiHours); } catch {}
   try { writeJSON("ghours.json", gHours); writeJSON("gq.json", gQ); } catch {}
