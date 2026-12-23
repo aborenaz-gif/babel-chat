@@ -53,7 +53,7 @@ const DEFAULTS = {
   libreUrl: process.env.LIBRE_URL || "http://127.0.0.1:5000",
   mymemoryEmail: process.env.MYMEMORY_EMAIL || "",
   roomSize: 4,
-  silenceSec: 3,       // a chat room quiet this long gets a topic card to start talking (0 turns it off)
+  silenceSec: 20,      // a chat room quiet this long gets a topic card to start talking (0 turns it off)
   maxLen: 280,
   rateMsgs: 8,          // messages per 10 seconds per user
   maxPerIp: 4,          // open connections from one IP (founder exempt)
@@ -75,6 +75,7 @@ const DEFAULTS = {
   aiModeration: true,   // Claude checks each message for sexual, abusive or harassing content (needs a Claude key)     // block messages that share contact info, and log them for the admin      // keep people apart from those they were with in the last 10 minutes
 };
 let settings = { ...DEFAULTS, ...readJSON("settings.json", {}) };
+if (settings.silenceV !== 2) { settings.silenceSec = 20; settings.silenceV = 2; setTimeout(() => saveSettings(), 0); }   // once: 3 s of silence turned out too short
 // languages added after the dashboard saved its list are switched on once; one switched off later stays off
 { const known = settings.langsKnown || ["ar", "en", "es", "fr", "tr", "ur", "hi", "id", "pt", "de", "ru", "zh", "ja", "ko"];
   for (const l of Object.keys(LANGS)) if (!known.includes(l) && !settings.languages.includes(l)) settings.languages.push(l);
