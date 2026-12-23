@@ -53,6 +53,7 @@ const DEFAULTS = {
   libreUrl: process.env.LIBRE_URL || "http://127.0.0.1:5000",
   mymemoryEmail: process.env.MYMEMORY_EMAIL || "",
   roomSize: 4,
+  silenceSec: 3,       // a chat room quiet this long gets a topic card to start talking (0 turns it off)
   maxLen: 280,
   rateMsgs: 8,          // messages per 10 seconds per user
   maxPerIp: 4,          // open connections from one IP (founder exempt)
@@ -637,6 +638,7 @@ function onTopic(c, id) {
   const now = Date.now(); if (mutedUntil(c) > now) return;
   if (now - (c.topicAt || 0) < 5000) return; c.topicAt = now;
   const tp = topicById(id); if (!tp) return;
+  room.silAt = now; room.promptOpen = false;
   const text = tp.e + " " + topicText(tp, c.lang);
   (room.recent ||= []).push(tp.en); if (room.recent.length > 3) room.recent.shift();
   bump("msgs"); today().hours[hourOf()]++; { const d = today(); d.topics = (d.topics || 0) + 1; }
@@ -644,6 +646,34 @@ function onTopic(c, id) {
   (room.authors ||= new Map()).set(m.id, c.id); if (room.authors.size > 400) room.authors.delete(room.authors.keys().next().value);
   for (const o of room) if (!cut(o, c)) send(o, m);
   for (const o of room) if (o !== c && o.lang !== c.lang && !cut(o, c)) send(o, { t: "tr", id: m.id, text: tp.e + " " + topicText(tp, o.lang) });   // already translated: no waiting
+}
+
+// ---- a quiet room gets a topic card ----
+// When two or more are in a chat room and nobody has written for settings.silenceSec, everyone gets the same topic, each in
+// their own language. The next card waits until someone has written after this one, so an idle room does not fill up.
+function pickTopic(room) {
+  const used = (room.usedT ||= new Set()), all = topicsAll(); let pool = all.filter(t => !used.has(t.id));
+  if (!pool.length) { used.clear(); pool = all; }
+  const tp = pool[Math.floor(Math.random() * pool.length)]; used.add(tp.id); return tp;
+}
+function sendPrompt(room, same) {
+  const tp = pickTopic(room), now = Date.now();
+  room.promptOpen = true; room.prAt = now; if (!same) room.prId = crypto.randomBytes(5).toString("hex");
+  for (const o of room) send(o, { t: "prompt", id: room.prId, e: tp.e, text: topicText(tp, o.lang), again: !!same });
+  if (!same) { const d = today(); d.prompts = (d.prompts || 0) + 1; }
+}
+setInterval(() => {
+  const sec = +settings.silenceSec || 0; if (!sec) return; const now = Date.now();
+  for (const room of rooms.values()) {
+    if (room.mode === "game" || room.size < 2) { room.silAt = 0; continue; }
+    if (!room.silAt) { room.silAt = now; continue; }   // the clock starts when the second person is there
+    if (room.promptOpen || now - room.silAt < sec * 1000) continue;
+    sendPrompt(room);
+  }
+}, 1000);
+function onPrompt2(c, id) {   // "another topic": the same card changes for the whole room, at most every 2 s
+  const room = c.room && rooms.get(c.room); if (!room || room.prId !== id || Date.now() - (room.prAt || 0) < 2000) return;
+  sendPrompt(room, true);
 }
 
 // ---- "this question is wrong" ----
@@ -911,7 +941,7 @@ function onVote(c, id, v) {
 async function onMessage(c, text, re = null) {
   const room = rooms.get(c.room);
   if (!room || room.mode === "game") return;   // no writing in a game: the two speak in emoji only
-  const now = Date.now();
+  const now = Date.now(); room.silAt = now; room.promptOpen = false;
   { const mu = mutedUntil(c); if (mu) return send(c, { t: "muted", until: mu }); }
   c.stamps = c.stamps.filter(s => now - s < 10000);
   if (c.stamps.length >= settings.rateMsgs) return send(c, { t: "slow" });
@@ -1190,6 +1220,7 @@ async function admin(req, res, p) {
     if (typeof b.mymemoryEmail === "string" && b.mymemoryEmail.length < 120) n.mymemoryEmail = b.mymemoryEmail.trim();
     const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
     if (int(b.roomSize, 2, 8)) n.roomSize = b.roomSize;
+    if (int(b.silenceSec, 0, 600)) n.silenceSec = b.silenceSec;
     if (int(b.maxLen, 20, 1000)) n.maxLen = b.maxLen;
     if (int(b.rateMsgs, 1, 50)) n.rateMsgs = b.rateMsgs;
     if (int(b.maxPerIp, 1, 50)) n.maxPerIp = b.maxPerIp;
@@ -1443,6 +1474,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "gemo" && GEMO.includes(m.e)) onGemo(c, m.e);
     else if (m.t === "topic" && typeof m.id === "string" && m.id.length < 12) onTopic(c, m.id);
     else if (m.t === "islam" && typeof m.ev === "string") onIslam(c, m.ev, m.src);
+    else if (m.t === "prompt2" && typeof m.id === "string" && m.id.length < 20) onPrompt2(c, m.id);
     else if (m.t === "typing") { c.lastTyping = Date.now(); const room = rooms.get(c.room); if (room) for (const o of room) if (o !== c && !cut(o, c)) send(o, { t: "typing", id: c.id }); }
     else if (m.t === "hi" && typeof m.vid === "string" && /^[a-f0-9]{16}$/.test(m.vid)) { c.vid = m.vid; noteNew(c, m.fd); if (typeof m.tz === "string" && !c.tzSeen) { c.tzSeen = true; const tc = TZCC[m.tz.slice(0, 64)]; if (tc && tc !== c.cc) { c.ipcc = c.cc; c.cc = tc; c.city = ""; c.region = ""; c.nation = ""; c.ll = null; } } seen(c); }
     else if (m.t === "leave") leave(c);
