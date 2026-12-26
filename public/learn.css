@@ -17,3 +17,7 @@ article ol{padding-inline-start:22px}
 .cards span{font-size:15px;color:var(--mut)}
 .cards .tag{font-size:12.5px;font-weight:700;color:var(--pri2);text-transform:none}
 .cards em{font-style:normal;font-size:13px;color:var(--mut)}
+.lsel{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.lsel span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lsel select{height:38px;min-height:38px;padding:0 10px;border-radius:999px;font-size:14px;background:var(--card)}
+@media(max-width:520px){header .go{display:none}}

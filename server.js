@@ -2,6 +2,7 @@
 import { detect as detectContact, digitsOf, mentionsPlatform, lonelyHandle } from "./lib/contact.js";
 import { isQuran } from "./lib/quran.js";
 import { BASE as TOPICS_BASE } from "./lib/topics.js";
+import { loadPosts, renderArticle, renderIndex, sitemap as learnSitemap, UI_EN, urlOf as learnUrl } from "./lib/learn.js";
 import { QUIZ, COUNTRIES, words, nOpts, headBank, oldBank, meta } from "./lib/games.js";
 import { readFileSync } from "node:fs";
 const TZCC = JSON.parse(readFileSync(new URL("./lib/tzcountry.json", import.meta.url), "utf8"));
@@ -539,6 +540,93 @@ async function askClaude(model, system, user, max = 8000) {
   });
   if (!r.ok) throw new Error("gen_" + r.status + " " + model + " " + (await r.text().catch(() => "")).slice(0, 160));
   const j = await r.json(); noteUse(j.usage, "gen"); return parseLoose(j);
+}
+/* ---------------- /learn guides, in every site language ---------------- */
+// English sources live in lib/learn-content; each language's copy is translated once by Claude and kept in
+// data/learn-tr.json, keyed by the source's hash so an edited guide is translated again.
+const learnPosts = loadPosts(path.join(ROOT, "lib/learn-content"));
+const learnTr = readJSON("learn-tr.json", { ui: {}, posts: {} });
+const NATIVE = { ar: "العربية", en: "English", es: "Español", fr: "Français", tr: "Türkçe", ur: "اردو", hi: "हिन्दी", id: "Bahasa Indonesia", pt: "Português", de: "Deutsch", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어", th: "ไทย", vi: "Tiếng Việt", fa: "فارسی", ms: "Bahasa Melayu", tl: "Filipino", pl: "Polski", gn: "Avañe'ẽ" };
+const learnLangs = () => ["en", ...settings.languages.filter(l => l !== "en" && LANGS[l])];
+const learnSrc = slug => learnPosts.find(p => p.slug === slug);
+const learnFresh = (lang, slug) => { const t = learnTr.posts[lang]?.[slug], s = learnSrc(slug); return !!(t && s && t.h === s.hash); };
+const learnPostsFor = lang => lang === "en" ? learnPosts : learnPosts.filter(p => learnFresh(lang, p.slug)).map(p => ({ ...p, ...learnTr.posts[lang][p.slug], slug: p.slug, date: p.date }));
+const learnUi = lang => lang === "en" ? UI_EN : { ...UI_EN, ...(learnTr.ui[lang] || {}) };
+const learnReady = lang => lang === "en" || (!!learnTr.ui[lang] && learnPosts.some(p => learnFresh(lang, p.slug)));
+const learnLangsOf = slug => learnLangs().filter(l => l === "en" || (learnTr.ui[l] && learnFresh(l, slug)));
+const LEARN_MODEL = () => settings.qaModel || "claude-sonnet-5-5";
+async function claudeText(model, system, user, max) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": settings.claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model, ...(/haiku/.test(model) ? NO_THINK : { thinking: { type: "between_tools" } }), max_tokens: max, system, messages: [{ role: "user", content: user }] }), signal: AbortSignal.timeout(300000),
+  });
+  if (!r.ok) throw new Error("learn_" + r.status + " " + (await r.text().catch(() => "")).slice(0, 160));
+  const j = await r.json(); noteUse(j.usage, "gen");
+  return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+}
+async function learnTranslateGuide(lang, p) {
+  const L = LANGS[lang];
+  const sys = `You translate guides for StrangersAbroad, a website where people from different countries chat with live translation, from English into ${L}. Write natural, fluent ${L} for native readers, never word for word, and adapt phrasing so it reads as if written in ${L}. Keep the markdown exactly: "## " and "### " headings, "- " and "1. " lists, "> " notes, "|" tables with the same columns, **bold**, *italic*, and [links](url) with the URLs unchanged. Example words and phrases quoted from other languages (Arabic, Turkish, Korean, Japanese, Spanish and so on, and their romanization in brackets) stay exactly as written; translate only the explanations around them. Keep the names StrangersAbroad and 3strangers.social. Answer in exactly this shape and nothing else:\nTITLE: ...\nDESCRIPTION: ...\nTAG: ...\n---\n(the translated body)`;
+  const out = await claudeText(LEARN_MODEL(), sys, `TITLE: ${p.title}\nDESCRIPTION: ${p.description}\nTAG: ${p.tag}\n---\n${p.body}`, 16000);
+  const cut = out.indexOf("\n---\n"); if (cut < 0) throw new Error("shape");
+  const head = out.slice(0, cut), body = out.slice(cut + 5).trim();
+  const get = k => (new RegExp("^\\s*" + k + ":\\s*(.+)$", "mi").exec(head) || [])[1]?.trim();
+  const title = get("TITLE"), description = get("DESCRIPTION"), tag = get("TAG");
+  if (!title || !description || body.length < p.body.length * (/^(zh|ja|ko|th)$/.test(lang) ? 0.2 : 0.45)) throw new Error("short");
+  if ((body.match(/^#{2,3} /gm) || []).length < (p.body.match(/^#{2,3} /gm) || []).length * 0.7) throw new Error("headings");
+  return { h: p.hash, title, description, tag: tag || p.tag, body };
+}
+async function learnTranslateUi(lang) {
+  const raw = await claudeText(LEARN_MODEL(), `Translate every string value of this JSON into ${LANGS[lang]} for a website's guide pages: short, natural, as a native speaker would write it. Keep the keys, keep {n} as it is, and keep the name StrangersAbroad. Answer with the JSON only.`, JSON.stringify(UI_EN), 4000);
+  const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  for (const k of Object.keys(UI_EN)) if (typeof j[k] !== "string" || !j[k].trim()) throw new Error("ui_" + k);
+  if (!j.minRead.includes("{n}")) throw new Error("ui_n");
+  return Object.fromEntries(Object.keys(UI_EN).map(k => [k, j[k].trim()]));
+}
+let learnBusy = false;
+async function learnWork() {
+  if (learnBusy || process.env.MOCK_TRANSLATE || !settings.claudeKey || overBudget()) return;
+  learnBusy = true;
+  try {
+    for (const lang of learnLangs()) {
+      if (lang === "en") continue;
+      if (!learnTr.ui[lang]) { try { learnTr.ui[lang] = await learnTranslateUi(lang); writeJSON("learn-tr.json", learnTr); } catch (e) { console.error("learn_ui", lang, String(e.message).slice(0, 120)); continue; } }
+      const todo = learnPosts.filter(p => !learnFresh(lang, p.slug));
+      for (let i = 0; i < todo.length; i += 3) {
+        if (overBudget()) return;
+        await Promise.all(todo.slice(i, i + 3).map(async p => {
+          for (let a = 0; a < 2; a++) {
+            try { (learnTr.posts[lang] ||= {})[p.slug] = await learnTranslateGuide(lang, p); writeJSON("learn-tr.json", learnTr); return; }
+            catch (e) { console.error("learn_tr", lang, p.slug, String(e.message).slice(0, 120)); }
+          }
+        }));
+      }
+    }
+  } finally { learnBusy = false; }
+}
+setTimeout(() => learnWork().catch(() => {}), 60000);
+setInterval(() => learnWork().catch(() => {}), 3600000);
+function learnPage(req, res, p) {   // returns true when it answered
+  if (p === "/sitemap.xml") {
+    const urls = ["/", ...learnLangs().filter(learnReady).flatMap(l => [learnUrl(l), ...learnPostsFor(l).map(x => learnUrl(l, x.slug))]), "/terms", "/privacy", "/contact"];
+    res.writeHead(200, { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" }); res.end(learnSitemap(urls)); return true;
+  }
+  const m = /^\/learn(?:\/([a-z]{2}))?(?:\/([a-z0-9-]{3,}))?\/?$/.exec(p);
+  if (!m) return false;
+  const lang = m[1] || "en", slug = m[2];
+  if (m[1] && (lang === "en" || !learnLangs().includes(lang))) { res.writeHead(301, { location: learnUrl("en", slug) }); res.end(); return true; }
+  if (!learnReady(lang)) { res.writeHead(302, { location: learnUrl("en", slug) }); res.end(); return true; }
+  const posts = learnPostsFor(lang), ui = learnUi(lang);
+  let html;
+  if (slug) {
+    const post = posts.find(x => x.slug === slug);
+    if (!post) { if (learnSrc(slug)) { res.writeHead(302, { location: learnUrl("en", slug) }); res.end(); } else { res.writeHead(404); res.end("Not found"); } return true; }
+    html = renderArticle({ lang, ui, post, posts, langsOf: learnLangsOf, langNames: NATIVE });
+  } else html = renderIndex({ lang, ui, posts, langs: learnLangs().filter(learnReady), langNames: NATIVE });
+  const visit = req.method === "GET" ? countVisit(req) : [];
+  res.writeHead(200, { ...(visit.length ? { "set-cookie": visit } : {}), "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" });
+  res.end(html.replace(/((?:src|href)="\/[\w\/.-]+\.(?:js|css))"/g, `$1?v=${BUILD}"`));
+  return true;
 }
 async function genBatch(kind, n) {
   const recent = genq.items.filter(x => x.k === kind).slice(-80).map(x => x.k === "emoji" ? x.clue + " " + x.cc[0] : x.q);
@@ -1318,9 +1406,8 @@ const server = http.createServer(async (req, res) => {
   let p = url.pathname;
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
+  if (learnPage(req, res, p)) return;
   if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
-  if (p === "/learn" || p === "/learn/") p = "/learn/index.html";   // the guides: /learn/<slug> serves public/learn/<slug>.html
-  else if (/^\/learn\/[a-z0-9-]+$/.test(p)) p = p + ".html";
   if (p === "/api/topics") {   // the quick topics in one language
     const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en"), L = LANGS[lang] ? lang : "en";
     res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=900" });
