@@ -1,0 +1,19 @@
+/* /learn guides: on top of legal.css */
+header .go{display:inline-flex;align-items:center;text-decoration:none;background:var(--pri);border:0;box-shadow:0 2px 0 #3b2f26;color:#3b2f26}
+.crumb{font-size:13.5px;color:var(--mut);margin-bottom:6px}
+.crumb a{color:var(--mut)}
+article h2{font-size:21px;margin:30px 0 8px}
+article h3{font-size:17px;margin:22px 0 6px}
+article p,article li{font-size:16.5px;line-height:1.75}
+article ol{padding-inline-start:22px}
+.tw2{overflow-x:auto}
+.cta{margin:30px 0 8px;background:rgba(242,193,78,.18);border:1px solid var(--line);border-radius:16px;padding:16px 18px;font-size:15.5px}
+.cta a{font-weight:700}
+.more h2{font-size:18px}
+.cards{list-style:none;padding:0;margin:18px 0;display:grid;gap:12px}
+.cards a{display:grid;gap:4px;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--bg)}
+.cards a:hover{border-color:var(--pri2)}
+.cards strong{font-size:17.5px;line-height:1.35}
+.cards span{font-size:15px;color:var(--mut)}
+.cards .tag{font-size:12.5px;font-weight:700;color:var(--pri2);text-transform:none}
+.cards em{font-style:normal;font-size:13px;color:var(--mut)}

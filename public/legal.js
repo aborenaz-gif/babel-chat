@@ -6,8 +6,8 @@
   let ui = q === "ar" || q === "en" ? q : store.get("sa.ui") || ((navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
   const t = store.get("sa.theme"); if (t) document.documentElement.dataset.theme = t;
   const FOOT = {
-    ar: { terms: "شروط الاستخدام", privacy: "الخصوصية", contact: "تواصل معنا", home: "الرئيسية", line: "StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني." },
-    en: { terms: "Terms of use", privacy: "Privacy", contact: "Contact us", home: "Home", line: "StrangersAbroad · be kind to the person on the other side." },
+    ar: { guides: "أدلة ومقالات", terms: "شروط الاستخدام", privacy: "الخصوصية", contact: "تواصل معنا", home: "الرئيسية", line: "StrangersAbroad · خلك لطيف مع اللي بالطرف الثاني." },
+    en: { guides: "Guides", terms: "Terms of use", privacy: "Privacy", contact: "Contact us", home: "Home", line: "StrangersAbroad · be kind to the person on the other side." },
   };
   function apply() {
     document.documentElement.lang = ui; document.documentElement.dir = ui === "ar" ? "rtl" : "ltr";
@@ -18,7 +18,7 @@
     if (f) {
       const x = FOOT[ui]; f.textContent = "";
       const nav = document.createElement("nav");
-      [["/", x.home], ["/terms", x.terms], ["/privacy", x.privacy], ["/contact", x.contact]].forEach(([h, s]) => { const a = document.createElement("a"); a.href = h; a.textContent = s; nav.append(a); });
+      [["/", x.home], ["/learn", x.guides], ["/terms", x.terms], ["/privacy", x.privacy], ["/contact", x.contact]].forEach(([h, s]) => { const a = document.createElement("a"); a.href = h; a.textContent = s; nav.append(a); });
       f.append(nav, x.line);
     }
   }

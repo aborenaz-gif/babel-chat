@@ -1062,7 +1062,7 @@ function serverPayload() {
 }
 
 /* ---------------- http ---------------- */
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml; charset=utf-8" };
 const json = (res, code, o, h = {}) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store", ...h }); res.end(JSON.stringify(o)); };
 const body = req => new Promise((ok, no) => {
   let s = ""; req.on("data", d => { s += d; if (s.length > 20000) { req.destroy(); no(new Error("big")); } });
@@ -1319,6 +1319,8 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health") return json(res, 200, { ok: true, online: clients.size, rooms: rooms.size });
   if (p === "/config") return json(res, 200, clientConfig());
   if (p === "/terms" || p === "/privacy" || p === "/contact") p = p + ".html";
+  if (p === "/learn" || p === "/learn/") p = "/learn/index.html";   // the guides: /learn/<slug> serves public/learn/<slug>.html
+  else if (/^\/learn\/[a-z0-9-]+$/.test(p)) p = p + ".html";
   if (p === "/api/topics") {   // the quick topics in one language
     const lang = String(new URL(req.url, "http://x").searchParams.get("lang") || "en"), L = LANGS[lang] ? lang : "en";
     res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=900" });
