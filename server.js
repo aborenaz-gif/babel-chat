@@ -549,7 +549,8 @@ const learnTr = readJSON("learn-tr.json", { ui: {}, posts: {} });
 const NATIVE = { ar: "العربية", en: "English", es: "Español", fr: "Français", tr: "Türkçe", ur: "اردو", hi: "हिन्दी", id: "Bahasa Indonesia", pt: "Português", de: "Deutsch", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어", th: "ไทย", vi: "Tiếng Việt", fa: "فارسی", ms: "Bahasa Melayu", tl: "Filipino", pl: "Polski", gn: "Avañe'ẽ" };
 const learnLangs = () => ["en", ...settings.languages.filter(l => l !== "en" && LANGS[l])];
 const learnSrc = slug => learnPosts.find(p => p.slug === slug);
-const learnFresh = (lang, slug) => { const t = learnTr.posts[lang]?.[slug], s = learnSrc(slug); return !!(t && s && t.h === s.hash); };
+const learnWants = (lang, p) => !p.langs || p.langs.includes(lang);
+const learnFresh = (lang, slug) => { const t = learnTr.posts[lang]?.[slug], s = learnSrc(slug); return !!(t && s && t.h === s.hash && learnWants(lang, s)); };
 const learnPostsFor = lang => lang === "en" ? learnPosts : learnPosts.filter(p => learnFresh(lang, p.slug)).map(p => ({ ...p, ...learnTr.posts[lang][p.slug], slug: p.slug, date: p.date }));
 const learnUi = lang => lang === "en" ? UI_EN : { ...UI_EN, ...(learnTr.ui[lang] || {}) };
 const learnReady = lang => lang === "en" || (!!learnTr.ui[lang] && learnPosts.some(p => learnFresh(lang, p.slug)));
@@ -591,7 +592,7 @@ async function learnWork() {
     for (const lang of learnLangs()) {
       if (lang === "en") continue;
       if (!learnTr.ui[lang]) { try { learnTr.ui[lang] = await learnTranslateUi(lang); writeJSON("learn-tr.json", learnTr); } catch (e) { console.error("learn_ui", lang, String(e.message).slice(0, 120)); continue; } }
-      const todo = learnPosts.filter(p => !learnFresh(lang, p.slug));
+      const todo = learnPosts.filter(p => learnWants(lang, p) && !learnFresh(lang, p.slug));
       for (let i = 0; i < todo.length; i += 3) {
         if (overBudget()) return;
         await Promise.all(todo.slice(i, i + 3).map(async p => {

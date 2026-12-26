@@ -1,0 +1,28 @@
+How to add a guide to /learn
+
+1. Add one file here: <slug>.md, slug in lowercase words joined by hyphens (at least 3 characters), unique.
+2. Start it with this header, then a line with only ---, then the body:
+
+title: Plain, specific title in English
+description: One or two sentences, under 170 characters, saying what the reader gets
+date: YYYY-MM-DD (today, Riyadh time)
+tag: one of Translation, Conversation, Safety, Cultures, Learning, Help
+langs: ar
+---
+
+3. "langs: ar" means the server translates it into Arabic only (English is the source). Guides dated after
+   2026-12-26 are Arabic-only even without the line; the first batch is in every site language.
+4. Body: light markdown only. "## " and "### " headings, paragraphs, "- " and "1. " lists, "> " notes,
+   "|" tables (header row, then a |---| row), **bold**, *italic*, [text](/learn/<slug>) links.
+5. Content rules (Google AdSense judges these pages):
+   - Original, useful writing for people who chat with strangers from other countries on StrangersAbroad:
+     cultures and etiquette of the countries our users come from, everyday phrases with romanization,
+     translation tips, conversation ideas, online safety, language learning.
+   - 800 to 1200 words. Specific and practical. No filler, no keyword stuffing.
+   - Never invent statistics, studies, quotes or features. Describe the site only as it really works.
+   - Check every foreign phrase and its meaning. If unsure, leave it out.
+   - Do not repeat a topic an existing guide already covers; read the titles here first.
+   - Link to one or two related existing guides where it helps.
+6. Run: node -e 'import("./lib/learn.js").then(m=>console.log(m.loadPosts("lib/learn-content").length))'
+   and node --check server.js, then commit and push to main. Deploy is automatic; the Arabic copy appears
+   within about an hour at /learn/ar/<slug>.
