@@ -45,7 +45,7 @@ button{cursor:pointer}
 .sys.hi .fl,.sys.bye .fl{width:16px;height:11px}
 .sys.bye{font-size:11.5px;opacity:.7;display:inline-flex;align-items:center;gap:5px}
 .msnL{margin:4px auto 0;max-width:34em;text-wrap:balance;word-break:keep-all;line-break:strict;text-align:center;font-size:14px;font-weight:600;color:var(--ink);opacity:.85}
-.sys.msn{padding:5px 12px;border-radius:999px;background:var(--line);color:var(--ink);font-weight:600;max-width:92%;position:sticky;top:6px;z-index:3;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.sys.msn{padding:5px 12px;border-radius:999px;background:var(--line);color:var(--ink);font-weight:600;max-width:92%}
 @media(max-width:430px){#langBtn{display:none}}
 </style>
 </head>
@@ -413,6 +413,7 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 @media (prefers-reduced-motion:reduce){#field #tbulb.lit{animation:none}#tbTip{transition:none}}
 #field #send{display:none}
 #field.typed #send{display:flex}#field.typed #tbulb{display:none}
+#tbulb,#tbTip,#tsheet{display:none!important}   /* the 💡 quick topics are gone */
 .gamemode #field{display:none!important}
 .sys.hi.land{position:relative;animation:padIn .35s ease-out both;animation-delay:calc(var(--ad,0ms) + .7s)}@keyframes padIn{from{background-color:transparent}}.sys.hi.land>:not(.plane){opacity:0;animation:landIn .4s ease-out forwards;animation-delay:calc(var(--ad,0ms) + .85s)}
 .sys.hi .plane{position:absolute;left:0;top:50%;margin-top:-.6em;font-size:16px;pointer-events:none;animation:fly 1s ease-in-out forwards}
@@ -427,6 +428,11 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 .prc .q{font-size:15px;font-weight:700;line-height:1.45;color:var(--ink)}
 .prc .acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .prc .acts button{border:1px solid var(--line)!important;background:var(--bg)!important;color:var(--ink)!important;border-radius:999px!important;padding:6px 12px!important;font:inherit;font-size:12.5px!important;cursor:pointer;box-shadow:none!important;min-height:0!important;width:auto!important;height:auto!important}
+#gchip{flex:none;border:0;background:#f2c14e;color:#2d241c;border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.pplrow,#isStrip{transition:max-height .28s ease,opacity .22s ease,padding .28s ease,margin .28s ease;max-height:120px}
+#chat.bars-off .pplrow,#chat.bars-off #isStrip{max-height:0!important;opacity:0;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;overflow:hidden;border-width:0!important}
+@media (max-width:520px){.pp>i{display:none}.pp{padding:3px 7px}.prc{padding:8px 12px;border-radius:14px;margin:4px auto}.prc .k{font-size:10.5px;margin-bottom:3px}.prc .q{font-size:13.5px;line-height:1.4}.prc .acts{margin-top:7px}}
+@media (prefers-reduced-motion:reduce){.pplrow,#isStrip{transition:none}}
 .prc .acts .go{background:#f2b632!important;border-color:#f2b632!important;color:#2d241c!important;font-weight:700}
 .bub.apop{animation:apop .42s cubic-bezier(.2,1.5,.4,1) both}
 .msg:not(.me) .bub.apop{transform-origin:0 100%}[dir=rtl] .msg:not(.me) .bub.apop{transform-origin:100% 100%}.msg.me .bub.apop{transform-origin:100% 100%}[dir=rtl] .msg.me .bub.apop{transform-origin:0 100%}
@@ -461,7 +467,7 @@ dialog.sh{max-width:min(860px,96vw);padding:0;overflow:hidden}
 #inp:focus{outline:0}
 </style>
 <section id="chat" hidden>
-  <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="gexitBtn" hidden></button><div class="more"><button type="button" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><div class="menu" id="moreMenu" role="menu" hidden><button type="button" role="menuitem" id="gexitMi" hidden><span id="gexitTx"></span></button><button type="button" role="menuitem" id="gameBtn"><span aria-hidden="true">🎲</span><span id="gameTx"></span></button><button type="button" role="menuitem" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span id="shareTx"></span></button><button type="button" role="menuitem" id="repBtn" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="repTx"></span></button></div></div></div>
+  <div class="pplrow"><div class="ppl" id="ppl"></div><button type="button" id="gexitBtn" hidden></button><button type="button" id="gchip" hidden></button><div class="more"><button type="button" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><div class="menu" id="moreMenu" role="menu" hidden><button type="button" role="menuitem" id="gexitMi" hidden><span id="gexitTx"></span></button><button type="button" role="menuitem" id="gameBtn"><span aria-hidden="true">🎲</span><span id="gameTx"></span></button><button type="button" role="menuitem" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span id="shareTx"></span></button><button type="button" role="menuitem" id="repBtn" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="repTx"></span></button></div></div></div>
   <div id="gexit" hidden><div><b id="gxQ"></b><span id="gxS"></span></div><button type="button" id="gxGo"></button><button type="button" id="gxStay"></button></div>
   <div id="gpromo" hidden></div>
   <button type="button" id="isStrip" hidden><span class="ic" aria-hidden="true">🕌</span><span class="tx"><b id="isStT"></b><small id="isStS" dir="auto"></small></span><span class="isgo" id="isStGo"></span></button>
@@ -974,7 +980,8 @@ function liveFill(s){const x=t(),nf=n=>n.toLocaleString(uiLang==="ar"?"ar-SA-u-n
 let gpIdx=0;setInterval(()=>{gpIdx++;document.querySelectorAll(".gprot.two").forEach(r=>{const [a,b]=[r.children[gpIdx%2],r.children[(gpIdx+1)%2]];
   b.classList.remove("on");b.classList.add("out");a.classList.remove("out");a.style.transition="none";void a.offsetWidth;a.style.transition="";a.classList.add("on");
   setTimeout(()=>b.classList.remove("out"),400)})},3000);
-function drawPromo(){const P=$("#gpromo");if(!P)return;const on=inRoom&&gmode==="chat"&&!gpHidden()&&mem.some(m=>m.id!==me);P.hidden=!on;if(!on)return;
+function drawPromo(){const P=$("#gpromo"),C=$("#gchip");if(!P)return;const on=inRoom&&gmode==="chat"&&!gpHidden()&&mem.some(m=>m.id!==me);P.hidden=true;   // the wide strip took too much of a phone screen: now a small button beside the flags
+  if(C){C.hidden=!on;if(on&&C.dataset.l!==uiLang){C.dataset.l=uiLang;C.textContent="🎮 "+t().gpGo;C.onclick=()=>{skipReset();enterRoom("game","strip")}}}return;
   const x=t(),meM=mem.find(m=>m.id===me),myCc=(meM&&meM.cc)||"sa",rv=RIVALS.filter(c=>c!==String(myCc).toLowerCase())[Math.floor(Date.now()/9e4)%(RIVALS.length-1)];
   const key=uiLang+"|"+myCc+"|"+rv;if(P.dataset.k===key){P.querySelectorAll(".gprot").forEach(liveFill);return}P.dataset.k=key;   // drawn once; after that only the numbers are updated, so the flags and the turning are not restarted every second
   P.textContent="";const v=h("span","vsf"),a=h("span"),b=h("span");a.append(fl("en",myCc));b.append(fl("en",rv));v.append(a,h("b",null,"VS"),b);
@@ -1076,7 +1083,9 @@ function openPpop(chip){const m=mem.find(x=>x.id===chip.dataset.id);if(!m)return
   const ow=Math.min(o.offsetWidth||W,W),cx=r.left+r.width/2;let x=Math.max(8,Math.min(innerWidth-ow-8,cx-ow/2));o.style.left=x+"px";o.style.setProperty("--ax",(cx-x)+"px");
   const bar=o.querySelector(".pbar");void o.offsetWidth;o.classList.add("show");popT=setTimeout(closePpop,3200)}
 $("#ppl").addEventListener("click",e=>{const p=e.target.closest(".pp");if(p&&p.dataset.id){e.stopPropagation();openPpop(p)}});
-{const f=$("#feed"),user=()=>{lastScroll=Date.now()};   // only scrolling by a person counts: a glide keeps going while its scroll events come close together; the page moving itself does not
+{const f=$("#feed"),user=()=>{lastScroll=Date.now()};let barY=0,barAcc=0;const C=$("#chat"),bars=off=>{if(C.classList.contains("bars-off")!==off)C.classList.toggle("bars-off",off)};
+  f.addEventListener("scroll",()=>{const y=f.scrollTop,d=y-barY;barY=y;const end=f.scrollHeight-y-f.clientHeight<40;if(end&&!touching){bars(false);barAcc=0;return}if(!(touching||Date.now()-lastScroll<300))return;barAcc=(Math.sign(d)===Math.sign(barAcc)?barAcc:0)+d;if(barAcc<-40)bars(true);else if(barAcc>40)bars(false)},{passive:true});
+  $("#inp").addEventListener("focus",()=>bars(false));   // only scrolling by a person counts: a glide keeps going while its scroll events come close together; the page moving itself does not
   f.addEventListener("scroll",()=>{if(touching||Date.now()-lastScroll<300)user()},{passive:true});f.addEventListener("wheel",user,{passive:true});f.addEventListener("touchstart",()=>{touching=true;user()},{passive:true});addEventListener("touchend",()=>{touching=false;user()},{passive:true});addEventListener("touchcancel",()=>{touching=false},{passive:true})}
 document.addEventListener("click",closePpop);$("#ppl").addEventListener("scroll",closePpop,{passive:true});addEventListener("resize",closePpop);
 // skipping asks once more inside the button: "Sure?" with a draining background; a second tap within 3 seconds skips
