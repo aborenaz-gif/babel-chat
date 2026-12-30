@@ -750,7 +750,8 @@ let isSent={},isSrc="strip",isC={n:0,shown:0,closed:false,next:10};
 const isLead=t=>{const m=String(t.msg).match(/^[^.?!？。！]+[.?!？。！]?/);return m?m[0]:t.msg};   // the intro's first sentence, for the strip and the card
 function isUpd(){const b=$("#isStrip"),t=cfg.islam&&cfg.islam[lang],ok=!!(t&&myRoom&&gmode!=="game"&&!$("#chat").hidden);b.hidden=!ok;if(!ok){isClose();return}$("#isStT").textContent=t.btn;$("#isStS").textContent=isLead(t);$("#isStGo").textContent=t.cta;if(!isSent[lang]&&ws&&ws.readyState===1){isSent[lang]=1;out({t:"islam",ev:"seen"})}}
 // a card in the conversation now and then: after 10 messages, then every 25, at most 3 times a room, never again once closed
-function isTick(){const t=cfg.islam&&cfg.islam[lang];if(!t||gmode==="game"||isC.closed||isC.shown>=3)return;isC.n++;if(isC.n>=isC.next){isC.shown++;isC.next=isC.n+25;feed.push({k:"is"})}}
+function isTick(){return;   // the card in the chat is gone; the strip at the top stays
+const t=cfg.islam&&cfg.islam[lang];if(!t||gmode==="game"||isC.closed||isC.shown>=3)return;isC.n++;if(isC.n>=isC.next){isC.shown++;isC.next=isC.n+25;feed.push({k:"is"})}}
 function isCard(f){const t=cfg.islam&&cfg.islam[lang];if(!t||isC.closed)return;const c=h("div","iscard"),x=h("button","x","✕"),go=h("button","isgo",t.cta);x.type=go.type="button";x.setAttribute("aria-label","Close");
   const tx=h("span","tx");tx.append(h("b",null,t.btn),isLead(t));tx.dir="auto";c.append(x,h("span","ic","🕌"),tx,go);
   x.onclick=e=>{e.stopPropagation();isC.closed=true;feed=feed.filter(m=>m.k!=="is");render()};c.onclick=()=>isOpen("card");f.append(c)}
