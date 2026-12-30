@@ -981,6 +981,7 @@ let gpIdx=0;setInterval(()=>{gpIdx++;document.querySelectorAll(".gprot.two").for
   b.classList.remove("on");b.classList.add("out");a.classList.remove("out");a.style.transition="none";void a.offsetWidth;a.style.transition="";a.classList.add("on");
   setTimeout(()=>b.classList.remove("out"),400)})},3000);
 function drawPromo(){const P=$("#gpromo"),C=$("#gchip");if(!P)return;const on=inRoom&&gmode==="chat"&&!gpHidden()&&mem.some(m=>m.id!==me);P.hidden=true;   // the wide strip took too much of a phone screen: now a small button beside the flags
+  if(C){C.hidden=true;return}   // the Play button is gone from the top too
   if(C){C.hidden=!on;if(on&&C.dataset.l!==uiLang){C.dataset.l=uiLang;C.textContent="🎮 "+t().gpGo;C.onclick=()=>{skipReset();enterRoom("game","strip")}}}return;
   const x=t(),meM=mem.find(m=>m.id===me),myCc=(meM&&meM.cc)||"sa",rv=RIVALS.filter(c=>c!==String(myCc).toLowerCase())[Math.floor(Date.now()/9e4)%(RIVALS.length-1)];
   const key=uiLang+"|"+myCc+"|"+rv;if(P.dataset.k===key){P.querySelectorAll(".gprot").forEach(liveFill);return}P.dataset.k=key;   // drawn once; after that only the numbers are updated, so the flags and the turning are not restarted every second
